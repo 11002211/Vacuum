@@ -7,7 +7,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh'
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
 import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder'
 import { ParticleSystem } from '@babylonjs/core/Particles/particleSystem'
-import type { Portal } from '../houses/houseLayout'
+import type { Portal, HouseLayout } from '../houses/types'
 import { createShaftMaterial, type Lighting } from './lighting'
 import { presets, type QualityPreset } from './quality'
 
@@ -38,11 +38,11 @@ float cloudNoise(vec2 p){
 const skySource = `
 precision highp float;
 varying vec3 local;
-uniform vec3 sunDir,skyTint,beam,cameraPosition,origin;
+uniform vec3 sunDir,skyTint,beam,cameraPosition,origin,axis;
 uniform float clock,cloud,rain;
 ${noise}
 void main(){
-  vec3 ray=normalize(origin+local-cameraPosition);
+  vec3 ray=normalize(origin+axis*local.x+vec3(0.,local.y,0.)-cameraPosition);
   float altitude=smoothstep(-.28,.21,ray.y);
   vec3 horizon=mix(beam,skyTint,.54)*(1.55-rain*.98);
   vec3 sky=mix(horizon,skyTint*vec3(.18,.54,1.3),altitude);
@@ -110,10 +110,12 @@ function createDust(scene: Scene, lights: Lighting, portal: Portal) {
     const d = lights.sun.direction
     const y = opening.y + (Math.random() - 0.5) * portal.height * 0.76
     const t = Math.min((y - 0.24) / -d.y, 3.15) * Math.random()
+    const across = (Math.random() - 0.72) * portal.width * 0.46
+    const n = portal.normal
     p.set(
-      opening.x + (Math.random() - 0.72) * portal.width * 0.46 + d.x * t,
+      opening.x - n.z * across + n.x * 0.12 + d.x * t,
       y + d.y * t,
-      opening.z - 0.12 + d.z * t,
+      opening.z + n.x * across + n.z * 0.12 + d.z * t,
     )
   }
   dust.direction1 = new Vector3(-0.045, 0.01, -0.055)
@@ -134,8 +136,9 @@ export function createWeather(
   scene: Scene,
   glass: Mesh,
   lights: Lighting,
-  portal: Portal,
+  layout: HouseLayout,
 ) {
+  const portal = layout.windowPortal
   const { width, height, center, normal } = portal
   const opening = new Vector3(center.x, center.y, center.z)
   const { state, sun } = lights
@@ -165,6 +168,7 @@ export function createWeather(
     scene,
   )
   backing.parent = glass.parent
+  backing.rotation.y = Math.atan2(-normal.x, -normal.z)
   backing.position
     .copyFrom(opening)
     .subtractInPlace(new Vector3(normal.x, normal.y, normal.z).scale(0.2))
@@ -177,6 +181,7 @@ export function createWeather(
       'clock',
       'cameraPosition',
       'origin',
+      'axis',
       'sunDir',
       'skyTint',
       'beam',
@@ -186,6 +191,7 @@ export function createWeather(
     false,
   )
   sky.setVector3('origin', backing.position)
+  sky.setVector3('axis', new Vector3(-normal.z, 0, normal.x))
   backing.material = sky
   const panes = [0, 1].map((i) => {
     const pane = CreatePlane(
@@ -195,7 +201,10 @@ export function createWeather(
     )
     pane.parent = glass.parent
     pane.position.copyFrom(glass.position)
-    pane.position.z += i ? 0.028 : -0.012
+    pane.rotation.y = backing.rotation.y
+    const offset = i ? -0.028 : 0.012
+    pane.position.x += normal.x * offset
+    pane.position.z += normal.z * offset
     pane.isPickable = false
     pane.receiveShadows = false
     const mat = shader(pane.name, rainSource, [
@@ -208,7 +217,7 @@ export function createWeather(
     pane.material = mat
     return { pane, mat }
   })
-  const rays = createShaftMaterial(scene, portal)
+  const rays = createShaftMaterial(scene, layout)
   let shaft: Mesh | undefined, dust: ParticleSystem | undefined
   let clock = 0,
     quality = presets.Orta

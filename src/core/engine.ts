@@ -16,9 +16,9 @@ import {
 } from './quality'
 import { createEnvironment } from './environment'
 
-import { houseBounds, type Portal } from '../houses/houseLayout'
+import type { HouseLayout } from '../houses/types'
 export type RegisterCaster = (mesh: Mesh) => void
-export function createEngine(canvas: HTMLCanvasElement, portal: Portal) {
+export function createEngine(canvas: HTMLCanvasElement, layout: HouseLayout) {
   const message = document.querySelector('output')!
   let engine: Engine
   try {
@@ -43,7 +43,8 @@ export function createEngine(canvas: HTMLCanvasElement, portal: Portal) {
     exposure: 1.02,
     contrast: 1.12,
   })
-  const lighting = createLighting(scene, portal)
+  const { houseBounds } = layout
+  const lighting = createLighting(scene, layout)
   const { sun } = lighting
   const halfSpan = Math.hypot(houseBounds.w, houseBounds.d) / 2 + 0.45
   sun.autoUpdateExtends = false

@@ -5,13 +5,12 @@ import { Material } from '@babylonjs/core/Materials/material'
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture'
 import { Texture } from '@babylonjs/core/Materials/Textures/texture'
 import { Color3 } from '@babylonjs/core/Maths/math.color'
-import { houseBounds as bounds } from '../houses/houseLayout'
-import { createCleaningGrid, columns, rows, cell } from './cleaningGrid'
+import type { HouseLayout } from '../houses/types'
+import { createCleaningGrid, columns, rows } from './cleaningGrid'
 
 const pixels = 8,
   width = columns * pixels,
-  height = rows * pixels,
-  scale = pixels / cell
+  height = rows * pixels
 function layer() {
   const canvas = document.createElement('canvas')
   canvas.width = width
@@ -35,7 +34,14 @@ function blob(
   ctx.fill()
 }
 
-export function createCleaningMap(scene: Scene, radius: number) {
+export function createCleaningMap(
+  scene: Scene,
+  radius: number,
+  layout: HouseLayout,
+) {
+  const bounds = layout.houseBounds
+  const scaleX = width / bounds.w,
+    scaleZ = height / bounds.d
   const texture = new DynamicTexture(
     'floor traces',
     { width: columns * pixels, height: rows * pixels },
@@ -60,10 +66,10 @@ export function createCleaningMap(scene: Scene, radius: number) {
     scene,
   )
   floor.material = material
-  floor.position.y = 0.006
+  floor.position.set(bounds.x, 0.006, bounds.z)
   floor.isPickable = false
   floor.receiveShadows = false
-  const grid = createCleaningGrid(radius)
+  const grid = createCleaningGrid(layout, radius)
   const dirt = layer(),
     trail = layer()
   const colors = { mud: '#69442782', water: '#5087a05c', spill: '#a75916a3' }
@@ -100,8 +106,8 @@ export function createCleaningMap(scene: Scene, radius: number) {
   const last = [-1, -1]
   function stamp(side: number, x: number, z: number) {
     if (!grid.canPaint(x, z)) return
-    const px = (x - bounds.minX) * scale,
-      py = (bounds.maxZ - z) * scale
+    const px = (x - bounds.minX) * scaleX,
+      py = (bounds.maxZ - z) * scaleZ
     const prev = marks[last[side]]
     if (
       prev &&
@@ -146,7 +152,15 @@ export function createCleaningMap(scene: Scene, radius: number) {
         last[mark.side] = count++
         trail.globalAlpha = fade
         trail.beginPath()
-        trail.arc(mark.x, mark.y, 0.063 * scale, 0, Math.PI * 2)
+        trail.ellipse(
+          mark.x,
+          mark.y,
+          0.063 * scaleX,
+          0.063 * scaleZ,
+          0,
+          0,
+          Math.PI * 2,
+        )
         trail.fillStyle = '#669cb1'
         trail.fill()
       }

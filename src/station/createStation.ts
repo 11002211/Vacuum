@@ -5,15 +5,36 @@ import type { Scene } from '@babylonjs/core/scene'
 import type { RegisterCaster } from '../core/engine'
 import type { Materials } from '../core/textures'
 import { createBuilders } from '../houses/builders'
-import { stationReservedSlot as slot, type Aabb2D } from '../houses/houseLayout'
+import type { HouseLayout, Point, Aabb2D } from '../houses/types'
 
-export const collider: Aabb2D = {
-  minX: -0.07,
-  maxX: 0.37,
-  minZ: 4.16,
-  maxZ: 4.5,
+// Model origin is the ramp/tower seam at the center of the reserved slot.
+// Local +Z runs into the tower, opposite to the parked robot's heading.
+const halfWidth = 0.22,
+  depth = 0.34
+function placement({ stationReservedSlot: slot, dockPose }: HouseLayout) {
+  const yaw = dockPose.yaw - Math.PI
+  const sin = Math.sin(yaw),
+    cos = Math.cos(yaw)
+  const x = slot.x + (sin * depth) / 2,
+    z = slot.z + (cos * depth) / 2
+  const dx = Math.abs(cos) * halfWidth + (Math.abs(sin) * depth) / 2
+  const dz = Math.abs(sin) * halfWidth + (Math.abs(cos) * depth) / 2
+  // Remove machine epsilon at cardinal rotations.
+  const metres = (value: number) => Number(value.toFixed(12))
+  const collider: Aabb2D = {
+    minX: metres(x - dx),
+    maxX: metres(x + dx),
+    minZ: metres(z - dz),
+    maxZ: metres(z + dz),
+  }
+  function rampHeight(p: Point) {
+    const u = p.x - slot.x,
+      v = p.z - slot.z
+    if (Math.abs(u * cos - v * sin) >= 0.213) return 0
+    return Math.max(0, Math.min(1, (u * sin + v * cos + depth) / 0.12)) * 0.012
+  }
+  return { yaw, collider, rampHeight }
 }
-export const dockPose = { x: 0.15, z: 3.98, yaw: Math.PI }
 type State =
   'Boşta' | 'Dönüyor' | 'Boşaltılıyor' | 'Yıkanıyor' | 'Kurutuluyor' | 'Şarj'
 
@@ -21,18 +42,30 @@ export function createStation(
   scene: Scene,
   m: Materials,
   registerShadowCaster: RegisterCaster,
+  layout: HouseLayout,
 ) {
   const root = new TransformNode('maintenance station', scene)
-  const { rounded } = createBuilders(root, m, registerShadowCaster)
-  const { x } = slot
-  const z = (collider.minZ + slot.maxZ) / 2
+  const { rounded } = createBuilders(root, m, registerShadowCaster, layout)
+  const { stationReservedSlot: slot, dockPose } = layout
+  const { yaw, collider, rampHeight } = placement(layout)
+  const z = depth / 2
   const led = m.status.clone('dock indicator')!
-  rounded('tower chassis', m.charcoal, x, 0.23, z, 0.44, 0.46, 0.34, 0.044)
-  rounded('trim band', m.brushedMetal, x, 0.131, z, 0.439, 0.009, 0.342, 0.044)
+  rounded(
+    'tower chassis',
+    m.charcoal,
+    0,
+    0.23,
+    z,
+    2 * halfWidth,
+    0.46,
+    depth,
+    0.044,
+  )
+  rounded('trim band', m.brushedMetal, 0, 0.131, z, 0.439, 0.009, 0.342, 0.044)
   rounded(
     'porcelain shell',
     m.mattePolymer,
-    x,
+    0,
     0.294,
     z - 0.001,
     0.438,
@@ -43,9 +76,9 @@ export function createStation(
   rounded(
     'dustbag gasket',
     m.darkRubber,
-    x,
+    0,
     0.291,
-    4.159,
+    -0.001,
     0.352,
     0.244,
     0.008,
@@ -54,9 +87,9 @@ export function createStation(
   const dustbag = rounded(
     'sealed dustbag',
     m.mattePolymer,
-    x,
+    0,
     0.291,
-    4.154,
+    -0.006,
     0.345,
     0.237,
     0.006,
@@ -65,16 +98,18 @@ export function createStation(
   const pull = rounded(
     'finger pull',
     m.brushedMetal,
-    x,
+    0,
     0.389,
-    4.15,
+    -0.01,
     0.09,
     0.008,
     0.004,
     0.001,
   )
-  rounded('status inset', m.sensor, x, 0.114, 4.16, 0.226, 0.021, 0.008, 0.004)
-  rounded('dock light', led, x, 0.114, 4.155, 0.168, 0.005, 0.004, 0.002)
+  rounded('status inset', m.sensor, 0, 0.114, 0, 0.226, 0.021, 0.008, 0.004)
+  rounded('dock light', led, 0, 0.114, -0.005, 0.168, 0.005, 0.004, 0.002)
+  const bagZ = dustbag.position.z,
+    pullZ = pull.position.z
   const animated = new Set([dustbag, pull])
   const indicators = new Set<StandardMaterial>()
   function indicator(name: string, alpha = 1) {
@@ -110,10 +145,10 @@ export function createStation(
       bar.position.z = zEnd - (barDepth * f) / 2
     }
   }
-  const cleanLevel = levelBar(x - 0.101, true)
-  const wasteLevel = levelBar(x + 0.101, false)
+  const cleanLevel = levelBar(-0.101, true)
+  const wasteLevel = levelBar(0.101, false)
   for (const side of [-1, 1]) {
-    const tank = x + side * 0.101
+    const tank = side * 0.101
     rounded(
       'tank gasket',
       m.darkRubber,
@@ -150,9 +185,9 @@ export function createStation(
     rounded(
       'charging terminal',
       m.brass,
-      x + side * 0.045,
+      side * 0.045,
       0.039,
-      4.155,
+      -0.005,
       0.03,
       0.025,
       0.01,
@@ -163,9 +198,9 @@ export function createStation(
   const ramp = rounded(
     'entry plate',
     m.charcoal,
-    x,
+    0,
     0.003,
-    slot.minZ + 0.06,
+    -depth + 0.06,
     0.426,
     0.006,
     0.12,
@@ -175,18 +210,28 @@ export function createStation(
   const positions = ramp.getVerticesData('position')!
   for (let i = 0; i < positions.length; i += 3) {
     if (positions[i + 1] > 0.003)
-      positions[i + 1] = 0.001 + (0.011 * (positions[i + 2] - slot.minZ)) / 0.12
+      positions[i + 1] = 0.001 + (0.011 * (positions[i + 2] + depth)) / 0.12
   }
   ramp.setVerticesData('position', positions)
   ramp.createNormals(false)
-  rounded('wash basin', m.darkRubber, x, 0.004, 4.05, 0.426, 0.008, 0.22, 0.018)
+  rounded(
+    'wash basin',
+    m.darkRubber,
+    0,
+    0.004,
+    -0.11,
+    0.426,
+    0.008,
+    0.22,
+    0.018,
+  )
   for (const side of [-1, 1]) {
     rounded(
       'wheel track',
       m.charcoal,
-      x + side * 0.153,
+      side * 0.153,
       0.01,
-      4.05,
+      -0.11,
       0.12,
       0.004,
       0.22,
@@ -195,9 +240,9 @@ export function createStation(
     rounded(
       'guide groove',
       m.darkRubber,
-      x + side * 0.125,
+      side * 0.125,
       0.012,
-      4.05,
+      -0.11,
       0.025,
       0.001,
       0.205,
@@ -206,9 +251,9 @@ export function createStation(
     rounded(
       'drain lip',
       m.brushedMetal,
-      x + side * 0.091,
+      side * 0.091,
       0.01,
-      4.05,
+      -0.11,
       0.004,
       0.004,
       0.214,
@@ -219,9 +264,9 @@ export function createStation(
     rounded(
       'wash rib',
       m.charcoal,
-      x,
+      0,
       0.009,
-      3.97 + i * 0.026,
+      -0.19 + i * 0.026,
       0.154,
       0.002,
       0.006,
@@ -232,14 +277,14 @@ export function createStation(
   const foam = indicator('rinse shimmer', 0.8)
   foam.emissiveColor.set(0.63, 1.4, 1.55)
   const rim = [
-    rounded('front glow', glow, x, 0.015, 3.935, 0.426, 0.003, 0.01, 0.005),
+    rounded('front glow', glow, 0, 0.015, -0.225, 0.426, 0.003, 0.01, 0.005),
   ]
   const front = rounded(
     'front shimmer',
     foam,
-    x,
+    0,
     0.017,
-    3.935,
+    -0.225,
     0.05,
     0.002,
     0.006,
@@ -247,16 +292,26 @@ export function createStation(
   )
   animated.add(front)
   const sides = [-1, 1].map((side) => {
-    const railX = x + side * 0.208
+    const railX = side * 0.208
     rim.push(
-      rounded('side glow', glow, railX, 0.015, 4.045, 0.01, 0.003, 0.21, 0.005),
+      rounded(
+        'side glow',
+        glow,
+        railX,
+        0.015,
+        -0.115,
+        0.01,
+        0.003,
+        0.21,
+        0.005,
+      ),
     )
     const glint = rounded(
       'side shimmer',
       foam,
       railX,
       0.017,
-      4.045,
+      -0.115,
       0.006,
       0.002,
       0.035,
@@ -265,6 +320,8 @@ export function createStation(
     animated.add(glint)
     return glint
   })
+  root.position.set(slot.x, 0, slot.z)
+  root.rotation.y = yaw
   root.computeWorldMatrix(true)
   for (const mesh of root.getChildMeshes()) {
     if (!(mesh instanceof Mesh)) continue
@@ -296,8 +353,8 @@ export function createStation(
     const washing = state === 'Yıkanıyor'
     const drying = state === 'Kurutuluyor'
     const dz = emptying ? 0.0035 * Math.sin(elapsed * 16 * Math.PI) : 0
-    dustbag.position.z = 4.154 + dz
-    pull.position.z = 4.15 + dz
+    dustbag.position.z = bagZ + dz
+    pull.position.z = pullZ + dz
     for (const strip of rim) strip.isVisible = washing || drying
     front.isVisible = washing
     for (const side of sides) side.isVisible = washing
@@ -310,9 +367,9 @@ export function createStation(
       glow.emissiveColor.copyFrom(led.emissiveColor)
       glow.alpha = 0.55 + 0.2 * pulse
       const wave = Math.sin((elapsed - 2.2) * 3 * Math.PI)
-      front.position.x = x + 0.18 * wave
-      sides[0].position.z = 4.045 + 0.085 * wave
-      sides[1].position.z = 4.045 - 0.085 * wave
+      front.position.x = 0.18 * wave
+      sides[0].position.z = -0.115 + 0.085 * wave
+      sides[1].position.z = -0.115 - 0.085 * wave
     } else if (drying) {
       led.emissiveColor.set(1, 0.47, 0.08).scaleInPlace(0.85 + 0.65 * pulse)
       glow.emissiveColor.copyFrom(led.emissiveColor)
@@ -328,6 +385,7 @@ export function createStation(
     root,
     collider,
     dockPose,
+    rampHeight,
     get state() {
       return state
     },

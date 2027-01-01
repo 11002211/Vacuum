@@ -313,6 +313,7 @@ export function createHud(
       name: string,
       percent: number,
       count: number,
+      totalItems: number,
       active: boolean,
       station: Station,
       complete: boolean,
@@ -337,7 +338,7 @@ export function createHud(
       if (dock.getAttribute('aria-pressed') !== String(busy))
         dock.setAttribute('aria-pressed', String(busy))
       const text = '%' + percent + ' Temiz',
-        items = count + '/8 Eşya'
+        items = count + '/' + totalItems + ' Eşya'
       if (cleaned.textContent !== text) cleaned.textContent = text
       if (delivered.textContent !== items) delivered.textContent = items
       arm.classList.toggle('ready', active)

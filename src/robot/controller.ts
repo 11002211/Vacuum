@@ -2,14 +2,7 @@ import { ArcRotateCamera } from '@babylonjs/core/Cameras/arcRotateCamera'
 import { Vector3 } from '@babylonjs/core/Maths/math.vector'
 import type { RobotHandle } from './createRobot'
 import type { Station } from '../station/createStation'
-import {
-  cameraWallColliders,
-  doorways,
-  dockApproach,
-  zones,
-  type Aabb2D,
-} from '../houses/houseLayout'
-import type { createModernHouse } from '../houses/modernHouse'
+import type { Aabb2D, HouseLayout, Point } from '../houses/types'
 
 export type CameraMode = 'Takip' | 'Serbest' | 'Genel' | 'POV'
 const nextMode: Record<CameraMode, CameraMode> = {
@@ -90,36 +83,15 @@ export function segmentHit(
   }
   return near <= far ? near : Infinity
 }
-// Expand in wall-normal space so oblique hits also keep 15 cm of clearance.
-const cameraKeepOut = cameraWallColliders.map((b) => ({
-  minX: b.minX - 0.15,
-  maxX: b.maxX + 0.15,
-  minZ: b.minZ - 0.15,
-  maxZ: b.maxZ + 0.15,
-}))
-function clearance(
-  x: number,
-  z: number,
-  ux: number,
-  uz: number,
-  length: number,
-) {
-  let safe = length
-  for (const b of cameraKeepOut) {
-    const hit = segmentHit(x, z, x + ux * length, z + uz * length, b)
-    safe = Math.min(safe, hit * length)
-  }
-  return Math.max(0, safe)
-}
-type Point = { x: number; z: number }
 
 // A swept circle hits either a face of the expanded rectangle or a rounded corner.
 export function planReturn(
   start: Point,
   r: number,
   boxes: Aabb2D[],
-  bounds: Aabb2D,
+  layout: HouseLayout,
 ) {
+  const { houseBounds: bounds, doorways, dockApproach } = layout
   const margin = r - 1e-7
   const shapes = boxes.map((b) => ({
     horizontal: { ...b, minX: b.minX - margin, maxX: b.maxX + margin },
@@ -159,18 +131,16 @@ export function planReturn(
     }
     return true
   }
-  const { x, z } = start
+  const inside = (b: Aabb2D) =>
+    start.x >= b.minX &&
+    start.x <= b.maxX &&
+    start.z >= b.minZ &&
+    start.z <= b.maxZ
   const stops: Point[] = []
-  if (!(x >= -0.05 && x <= 0.85 && z >= 1.65)) {
-    const door = doorways.find(
-      ({ room: b }) => x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ,
-    )
-    if (door)
-      stops.push(
-        { x: door.x, z: door.z + Math.sign(door.z) * 0.35 },
-        { x: door.x, z: zones.spine.z },
-      )
-    stops.push({ x: dockApproach.x, z: zones.spine.z })
+  if (!layout.directApproachZone || !inside(layout.directApproachZone)) {
+    const exit = doorways.find((d) => d.returnWaypoints && inside(d.room))
+    if (exit?.returnWaypoints) stops.push(...exit.returnWaypoints)
+    if (layout.returnWaypoints) stops.push(...layout.returnWaypoints)
   }
   stops.push(dockApproach)
   const path: Point[] = []
@@ -193,7 +163,9 @@ export function planReturn(
             p.z <= bounds.maxZ - r &&
             clear(p, p),
         )
-      const nodes = [from, goal, ...corners]
+      // A map without prescribed exits can use any clear doorway as a graph node.
+      const exits = doorways.filter((d) => !d.returnWaypoints && clear(d, d))
+      const nodes = [from, goal, ...corners, ...exits]
       const distance = nodes.map(() => Infinity),
         previous = nodes.map(() => -1)
       distance[0] = 0
@@ -227,11 +199,33 @@ export function planReturn(
 export function createController(
   canvas: HTMLCanvasElement,
   robot: RobotHandle,
-  room: ReturnType<typeof createModernHouse>,
+  layout: HouseLayout,
   station: Station,
 ) {
-  const { spawnPoint, houseBounds } = room
-  const colliders = [...room.colliders, station.collider]
+  const { spawnPoint, houseBounds, cameraWallColliders, dockApproach } = layout
+  const colliders = [...layout.colliders, station.collider]
+  // Expand in wall-normal space so oblique hits also keep 15 cm of clearance.
+  const cameraKeepOut = cameraWallColliders.map((b) => ({
+    minX: b.minX - 0.15,
+    maxX: b.maxX + 0.15,
+    minZ: b.minZ - 0.15,
+    maxZ: b.maxZ + 0.15,
+  }))
+  function clearance(
+    x: number,
+    z: number,
+    ux: number,
+    uz: number,
+    length: number,
+  ) {
+    let safe = length
+    for (const b of cameraKeepOut) {
+      const hit = segmentHit(x, z, x + ux * length, z + uz * length, b)
+      safe = Math.min(safe, hit * length)
+    }
+    return Math.max(0, safe)
+  }
+
   const p = robot.root.position
   p.set(spawnPoint.x, 0, spawnPoint.z)
   let yaw = spawnPoint.yaw,
@@ -326,9 +320,9 @@ export function createController(
           (portrait ? 1.13 : 1.02) * (1 - wide) +
           2 * Math.atan(0.71 / Math.min(1, Math.max(0.28, aspect))) * wide
         target.set(
-          p.x * (1 - wide),
+          p.x * (1 - wide) + houseBounds.x * wide,
           Math.min(0.8, camera.radius * 0.23),
-          p.z * (1 - wide),
+          p.z * (1 - wide) + houseBounds.z * wide,
         )
       }
       const ux = Math.cos(camera.alpha),
@@ -410,7 +404,7 @@ export function createController(
         station.undock()
         route = [dockApproach]
       } else {
-        route = planReturn(p, robot.radius, colliders, houseBounds)
+        route = planReturn(p, robot.radius, colliders, layout)
         if (!route.length) return
         route.push(station.dockPose)
       }
@@ -456,11 +450,7 @@ export function createController(
         }
       }
       robot.root.rotation.y = yaw
-      const ramp =
-        Math.abs(p.x - station.dockPose.x) < 0.213
-          ? clamp((p.z - room.stationReservedSlot.minZ) / 0.12, 0, 1) * 0.012
-          : 0
-      p.y = Math.max(ramp, room.floorHeight(p.x, p.z))
+      p.y = Math.max(station.rampHeight(p), layout.floorHeight(p.x, p.z))
       motion.speed = speed
       motion.turn = turn
       return motion

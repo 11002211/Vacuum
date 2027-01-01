@@ -12,12 +12,12 @@ const server = await createServer({
 const load = (name) => server.ssrLoadModule('/src/' + name + '.ts')
 const engine = new NullEngine()
 try {
-  const layout = await load('houses/houseLayout')
-  const { createCleaningGrid, worldX, worldZ } =
-    await load('robot/cleaningGrid')
+  const { modernLayout: layout, furniture: f } =
+    await load('houses/houseLayout')
+  const { createCleaningGrid } = await load('robot/cleaningGrid')
   const { planReturn, createController } = await load('robot/controller')
   const { createStation } = await load('station/createStation')
-  const { colliders, houseBounds, furniture: f, dockApproach } = layout
+  const { colliders, dockApproach } = layout
   const radius = 0.175
   const gap = ({ x, z }, b) =>
     Math.hypot(
@@ -29,9 +29,11 @@ try {
   assert(colliders.includes(f.bench))
   let seed = 42
   const grid = createCleaningGrid(
+    layout,
     radius,
     () => (seed = (seed * 16807) % 2147483647) / 2147483647,
   )
+  const { worldX, worldZ } = grid
   const sweep = (i, wet) => grid.sweep(worldX(i), worldZ(i), wet)
   const wet = grid.dirt.indexOf(2),
     dry = grid.dirt.indexOf(1)
@@ -76,7 +78,7 @@ try {
     'status',
   ])
     materials[key] = new PBRMaterial(key, scene)
-  const station = createStation(scene, materials, () => {})
+  const station = createStation(scene, materials, () => {}, layout)
   const root = new TransformNode('test', scene)
   const controller = createController(null, { root, radius }, layout, station)
   const boxes = [...colliders, station.collider]
@@ -93,7 +95,7 @@ try {
   let worst = 0
   for (const start of starts) {
     const t = performance.now()
-    const route = planReturn(start, radius, boxes, houseBounds)
+    const route = planReturn(start, radius, boxes, layout)
     worst = Math.max(worst, performance.now() - t)
     assert.deepEqual(route.at(-1), dockApproach)
     root.position.set(start.x, 0, start.z)

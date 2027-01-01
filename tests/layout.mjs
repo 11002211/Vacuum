@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict'
-import {
-  houseBounds as bounds,
+import { modernLayout, furniture } from '../src/houses/houseLayout.ts'
+const {
+  houseBounds: bounds,
   roomZones,
   doorways,
   colliders,
   spawnPoint,
   getCurrentRoomName,
-  furniture,
   stationReservedSlot,
   obstacleSpawns,
   dropOffZone,
-} from '../src/houses/houseLayout.ts'
+} = modernLayout
 
 const radius = 0.175,
   step = 0.025

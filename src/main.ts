@@ -7,8 +7,7 @@ import { createArm } from './arm/createArm'
 import { createCleaningMap } from './robot/cleaningMap'
 import { createEngine } from './core/engine'
 import { createMaterialLibrary } from './core/textures'
-import { createModernHouse } from './houses/modernHouse'
-import { overheadZones, windowPortal, zones } from './houses/houseLayout'
+import { loadMap, readMapId } from './houses/registry'
 import { createRobot } from './robot/createRobot'
 import { createController } from './robot/controller'
 import { createWeather } from './core/weather'
@@ -16,36 +15,37 @@ import type { QualityPreset } from './core/quality'
 import { loadSettings } from './ui/settings'
 import { createHud } from './ui/hud'
 
-function start() {
+async function start() {
+  const { layout, build } = await loadMap(readMapId())
   const canvas = document.querySelector('canvas')!
-  const app = createEngine(canvas, windowPortal)
+  const app = createEngine(canvas, layout)
   if (!app) return
   const { scene, registerShadowCaster } = app
   const materials = createMaterialLibrary(scene)
-  const room = createModernHouse(scene, materials, registerShadowCaster)
+  const room = build(scene, materials, registerShadowCaster)
   const robot = createRobot(scene, materials, registerShadowCaster)
-  const station = createStation(scene, materials, registerShadowCaster)
-  const controller = createController(canvas, robot, room, station)
-  const weather = createWeather(
-    scene,
-    room.glass,
-    app.lighting,
-    room.windowPortal,
-  )
+  const station = createStation(scene, materials, registerShadowCaster, layout)
+  const controller = createController(canvas, robot, layout, station)
+  const weather = createWeather(scene, room.glass, app.lighting, layout)
   const applyQuality = (q: QualityPreset) => {
     app.applyQuality(q)
     weather.apply(q)
   }
   applyQuality(app.quality)
-  const objects = createObstacles(scene, materials, registerShadowCaster)
-  const arm = createArm(robot, materials, registerShadowCaster, objects)
-  const cleaning = createCleaningMap(scene, robot.radius)
+  const objects = createObstacles(
+    scene,
+    materials,
+    registerShadowCaster,
+    layout,
+  )
+  const arm = createArm(robot, materials, registerShadowCaster, objects, layout)
+  const cleaning = createCleaningMap(scene, robot.radius, layout)
   for (const mat of scene.materials) {
     if (mat instanceof PBRMaterial || mat instanceof StandardMaterial) {
       mat.maxSimultaneousLights = 6
     }
   }
-  const audio = createAudio()
+  const audio = createAudio(layout)
   const settings = loadSettings()
   audio.setVolume(settings.volume)
   const gestures = new AbortController()
@@ -110,9 +110,9 @@ function start() {
     if (station.depleted) controller.update(0, 0, 0, true)
     const { x, z } = robot.root.position
     cleaning.update(dt, x, z, robot.root.rotation.y, effectiveWet)
-    const currentRoom = room.getCurrentRoomName(x, z)
+    const currentRoom = layout.getCurrentRoomName(x, z)
     app.lighting.setRoom(currentRoom)
-    const underCover = overheadZones.some(
+    const underCover = layout.overheadZones.some(
       (b) => x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ,
     )
     const dimness = Math.min(
@@ -121,7 +121,7 @@ function start() {
     )
     const headlight = underCover
       ? 1.2
-      : currentRoom === zones.living.name
+      : layout.windowRooms.includes(currentRoom)
         ? 0.15 + 0.85 * dimness
         : 0.9 + 0.2 * dimness
     robot.update(
@@ -149,6 +149,7 @@ function start() {
       currentRoom,
       cleaning.percent,
       arm.delivered,
+      layout.obstacleSpawns.length,
       arm.active && station.state === 'Boşta',
       station,
       cleaning.complete,
@@ -174,4 +175,9 @@ function start() {
     { once: true },
   )
 }
-start()
+start().catch((error: unknown) => {
+  console.error(error)
+  const message = document.querySelector('output')!
+  message.hidden = false
+  message.textContent = 'Ev yüklenemedi. Sayfayı yenileyip tekrar deneyin.'
+})

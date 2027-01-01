@@ -4,28 +4,22 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode'
 import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder'
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder'
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial'
-import { ceilingFixtures } from '../core/lighting'
+import { fixturePositions } from '../core/lighting'
+import type { Rect } from './types'
 import type { Materials } from '../core/textures'
 import type { RegisterCaster } from '../core/engine'
 import { createBuilders, type Builders } from './builders'
 import { createLivingRoom } from './livingRoom'
 import {
+  modernLayout,
   houseBounds,
-  roomZones,
   zones,
   doorways,
   wallSegments,
-  colliders,
-  spawnPoint,
-  stationReservedSlot,
-  windowPortal,
-  getCurrentRoomName,
   furniture as f,
   rugs,
   stairs,
   treadCount,
-  floorHeight,
-  type Rect,
 } from './houseLayout'
 
 function architecture(b: Builders, root: TransformNode) {
@@ -502,7 +496,7 @@ function foyer(b: Builders) {
     rounded('end', m.walnutWood, r.x, 0.21, z, r.w, 0.42, 0.055, 0.014)
   for (const y of [0.095, 0.26])
     box('shoe shelf', m.paleWood, r.x, y, r.z, r.w - 0.02, 0.028, r.d - 0.08)
-  const outlet = stationReservedSlot
+  const outlet = modernLayout.stationReservedSlot
   box(
     'outlet',
     m.skirtingWood,
@@ -911,7 +905,7 @@ function createCeiling({ scene, m, register }: Builders, root: TransformNode) {
 
   const diffuser = new StandardMaterial('warm ceiling diffuser', scene)
   diffuser.disableLighting = true
-  for (const [name, center] of ceilingFixtures) {
+  for (const [name, center] of fixturePositions(modernLayout)) {
     const rim = CreateCylinder(
       name + ' trim',
       { diameter: 0.23, height: 0.036, tessellation: 32 },
@@ -954,13 +948,15 @@ function elevationVisibility(elevation: TransformNode) {
   }
 }
 
+export { modernLayout }
+
 export function createModernHouse(
   scene: Scene,
   materials: Materials,
   register: RegisterCaster,
 ) {
   const root = new TransformNode('modern house', scene)
-  const b = createBuilders(root, materials, register)
+  const b = createBuilders(root, materials, register, modernLayout)
   const { north, west } = architecture(b, root)
   const ceiling = createCeiling(b, root)
   const glass = createLivingRoom(b, north, west)
@@ -984,14 +980,6 @@ export function createModernHouse(
   return {
     root,
     glass,
-    houseBounds,
-    roomZones,
-    colliders,
-    spawnPoint,
-    stationReservedSlot,
-    windowPortal,
-    getCurrentRoomName,
-    floorHeight,
     updateFixtures: ceiling.update,
     dispose() {
       scene.onBeforeRenderObservable.remove(cutaway)

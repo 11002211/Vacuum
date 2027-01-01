@@ -3,11 +3,7 @@ import { Quaternion, Vector3 as V } from '@babylonjs/core/Maths/math.vector'
 import type { Materials } from '../core/textures'
 import type { RegisterCaster } from '../core/engine'
 import { forms } from '../core/forms'
-import {
-  colliders,
-  overheadZones,
-  dropOffZone as zone,
-} from '../houses/houseLayout'
+import type { HouseLayout } from '../houses/types'
 import type { RobotHandle } from '../robot/createRobot'
 import { segmentHit } from '../robot/controller'
 import type { Obstacles } from './obstacles'
@@ -29,7 +25,9 @@ export function createArm(
   m: Materials,
   register: RegisterCaster,
   objects: Obstacles,
+  layout: HouseLayout,
 ) {
+  const { colliders, overheadZones, dropOffZone: zone } = layout
   const scene = robot.root.getScene()
   function pivot(name: string, parent: TransformNode, z = 0) {
     const node = new TransformNode(name, scene)
@@ -213,11 +211,11 @@ export function createArm(
       elapsed >= 0.55 &&
       Math.hypot(p.x - zone.x, p.z - zone.z) <= 0.85
     ) {
-      slotYaw = (count * Math.PI) / 4
+      slotYaw = (count * 2 * Math.PI) / objects.items.length
       slot.set(
-        zone.x + Math.sin(slotYaw) * 0.18,
+        zone.x + Math.sin(slotYaw) * (zone.radius * 0.6),
         0,
-        zone.z + Math.cos(slotYaw) * 0.18,
+        zone.z + Math.cos(slotYaw) * (zone.radius * 0.6),
       )
       enter('placing')
     }
