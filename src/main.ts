@@ -1,3 +1,4 @@
+import { createAudio } from './core/audio'
 import { createStation } from './station/createStation'
 import { createObstacles } from './arm/obstacles'
 import { createArm } from './arm/createArm'
@@ -36,16 +37,34 @@ function start() {
   const objects = createObstacles(scene, materials, registerShadowCaster)
   const arm = createArm(robot, materials, registerShadowCaster, objects)
   const cleaning = createCleaningMap(scene, robot.radius)
+  const audio = createAudio()
+  const gestures = new AbortController()
+  for (const event of ['pointerdown', 'keydown']) {
+    window.addEventListener(event, audio.unlock, {
+      capture: true,
+      passive: true,
+      signal: gestures.signal,
+    })
+  }
   let wet = false
   const hud = createHud(app.quality, applyQuality, app.lighting.select, {
-    camera: controller.toggleCamera,
+    audio: audio.toggleMute,
+    camera: () => {
+      const follow = controller.toggleCamera()
+      audio.playToggle('camera', follow)
+      return follow
+    },
     arm: () => {
       if (station.state === 'Boşta') arm.trigger()
     },
     dock: () => {
       if (arm.state === 'stowed') controller.dock()
     },
-    mop: () => (wet = !wet),
+    mop: () => {
+      wet = !wet
+      audio.playToggle('mop', wet)
+      return wet
+    },
   })
   scene.executeWhenReady(() => {
     document.querySelector('output')!.hidden = true
@@ -59,8 +78,22 @@ function start() {
     robot.update(dt, motion.speed, motion.turn, effectiveWet, arm.hatch)
     const { x, z } = robot.root.position
     cleaning.update(dt, x, z, robot.root.rotation.y, effectiveWet)
+    const currentRoom = room.getCurrentRoomName(x, z)
+    audio.update(dt, {
+      x,
+      z,
+      speed: motion.speed,
+      turn: motion.turn,
+      wet: effectiveWet,
+      docked: station.docked,
+      armState: arm.state,
+      stationState: station.state,
+      battery: station.battery,
+      rain: app.lighting.state.rain,
+      room: currentRoom,
+    })
     hud.setStatus(
-      room.getCurrentRoomName(x, z),
+      currentRoom,
       cleaning.percent,
       arm.delivered,
       arm.active && station.state === 'Boşta',
@@ -71,6 +104,8 @@ function start() {
   window.addEventListener(
     'beforeunload',
     () => {
+      gestures.abort()
+      audio.dispose()
       hud.dispose()
       cleaning.dispose()
       objects.dispose()

@@ -183,7 +183,17 @@ svg {
     width: 3em;
   }
 }
-@media (max-width: 350px) {
+#audio {
+  width: clamp(30px, 3.7vmin, 40px);
+  flex-shrink: 0;
+  padding: 0;
+  color: #d8a862;
+}
+#audio[aria-pressed='true'] .waves,
+#audio[aria-pressed='false'] .silent {
+  display: none;
+}
+@media (max-width: 390px) {
   label svg {
     display: none;
   }
@@ -192,6 +202,17 @@ svg {
   }
   .bar {
     font-size: 10px;
+    gap: 0;
+  }
+  .bar label {
+    min-width: 0;
+  }
+  .bar select {
+    max-width: 100%;
+  }
+  #screen {
+    flex-shrink: 0;
+    padding: 0;
   }
 }
 

@@ -7,7 +7,13 @@ export function createHud(
   initial: QualityPreset,
   apply: (q: QualityPreset) => void,
   changeWeather: (w: Weather) => void,
-  actions: { dock(): void; arm(): void; mop(): boolean; camera(): boolean },
+  actions: {
+    audio(): boolean
+    dock(): void
+    arm(): void
+    mop(): boolean
+    camera(): boolean
+  },
 ) {
   const hud = document.createElement('div')
   hud.id = 'hud'
@@ -25,6 +31,7 @@ export function createHud(
  <select id="quality" aria-label="Grafik kalitesi"></select>
  </label>
  <span id="fps">– FPS</span>
+ <button id="audio" aria-label="Ses" aria-pressed="false" aria-keyshortcuts="V"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14"/><path class="silent" d="m16 9 6 6m0-6-6 6"/></svg></button>
  <button id="screen"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2 7V2H7 M11 2H16V7 M16 11V16H11 M7 16H2V11"/></svg><span>Tam Ekran</span></button>
  </div>
  <div id="stick" aria-label="Sürüş kolu">
@@ -33,6 +40,7 @@ export function createHud(
   document.body.append(hud)
   const events = new AbortController()
   const opts = { signal: events.signal }
+  const audio = hud.querySelector<HTMLButtonElement>('#audio')!
   const camera = hud.querySelector<HTMLButtonElement>('#camera')!
   const arm = hud.querySelector<HTMLButtonElement>('#arm')!
   const dock = hud.querySelector<HTMLButtonElement>('#dock')!
@@ -64,10 +72,12 @@ export function createHud(
     KeyC: () => {
       camera.textContent = actions.camera() ? 'Takip' : 'Genel'
     },
+    KeyV: () => audio.setAttribute('aria-pressed', String(actions.audio())),
     KeyH: actions.dock,
     KeyE: actions.arm,
     KeyM: () => mop.setAttribute('aria-pressed', String(actions.mop())),
   }
+  isolate(audio, shortcuts.KeyV)
   isolate(camera, shortcuts.KeyC)
   isolate(arm, shortcuts.KeyE)
   isolate(dock, shortcuts.KeyH)
