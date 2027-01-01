@@ -1,30 +1,37 @@
-import {
-  houseBounds as bounds,
-  colliders,
-  dropOffZone,
-  rugFootprints,
-  stationReservedSlot,
-  spawnPoint,
-  getCurrentRoomName,
-  furniture,
-  type Aabb2D,
-} from '../houses/houseLayout'
-
+import type { HouseLayout, Aabb2D } from '../houses/types'
 export const columns = 128,
-  rows = 96,
-  cell = bounds.w / columns
-export const worldX = (i: number) => bounds.minX + ((i % columns) + 0.5) * cell
-export const worldZ = (i: number) =>
-  bounds.maxZ - (Math.floor(i / columns) + 0.5) * cell
-const col = (x: number) => Math.floor((x - bounds.minX) / cell)
-const row = (z: number) => Math.floor((bounds.maxZ - z) / cell)
+  rows = 96
 const distance = (x: number, z: number, b: Aabb2D) =>
   Math.hypot(
     Math.max(b.minX - x, 0, x - b.maxX),
     Math.max(b.minZ - z, 0, z - b.maxZ),
   )
 
-export function createCleaningGrid(radius: number, random = Math.random) {
+export function createCleaningGrid(
+  layout: HouseLayout,
+  radius: number,
+  random = Math.random,
+) {
+  const {
+    houseBounds: bounds,
+    colliders,
+    dropOffZone,
+    rugFootprints,
+    stationReservedSlot,
+    spawnPoint,
+    spillZones,
+    tileRooms,
+    hallRooms,
+  } = layout
+  const cellX = bounds.w / columns,
+    cellZ = bounds.d / rows
+  const cell = Math.max(cellX, cellZ)
+  const worldX = (i: number) => bounds.minX + ((i % columns) + 0.5) * cellX
+  const worldZ = (i: number) =>
+    bounds.maxZ - (Math.floor(i / columns) + 0.5) * cellZ
+  const col = (x: number) => Math.floor((x - bounds.minX) / cellX)
+  const row = (z: number) => Math.floor((bounds.maxZ - z) / cellZ)
+  const range = Math.ceil(radius / Math.min(cellX, cellZ))
   const size = columns * rows
   const clearance = new Float32Array(size)
   const reachable = new Uint8Array(size)
@@ -34,7 +41,12 @@ export function createCleaningGrid(radius: number, random = Math.random) {
   for (let i = 0; i < size; i++) {
     const x = worldX(i),
       z = worldZ(i)
-    let gap = Infinity
+    let gap = Math.min(
+      x - bounds.minX,
+      bounds.maxX - x,
+      z - bounds.minZ,
+      bounds.maxZ - z,
+    )
     for (const b of colliders) gap = Math.min(gap, distance(x, z, b))
     clearance[i] = gap
   }
@@ -67,19 +79,19 @@ export function createCleaningGrid(radius: number, random = Math.random) {
     )
       continue
     allowed[i] = 1
-    const room = getCurrentRoomName(x, z)
-    const spill =
-      (room === 'Mutfak' &&
-        Math.min(
-          distance(x, z, furniture.northRun),
-          distance(x, z, furniture.eastRun),
-        ) < 0.8) ||
-      (room === 'Oturma Odası' && distance(x, z, furniture.table) < 1.05)
+    const room = layout.getCurrentRoomName(x, z)
+    const spill = spillZones.some((zone) => {
+      if (zone.room !== undefined && room !== zone.room) return false
+      const gap = zone.footprint
+        ? distance(x, z, zone.footprint)
+        : Math.hypot(x - zone.x, z - zone.z)
+      return gap < zone.radius
+    })
     const stain = spill
       ? 'spill'
-      : room === 'Hol'
+      : hallRooms.includes(room)
         ? 'mud'
-        : room === 'Banyo' || room === 'Mutfak'
+        : tileRooms.includes(room)
           ? 'water'
           : undefined
     if (stain && !nearWet(i) && random() < (spill ? 0.085 : 0.034)) {
@@ -99,6 +111,8 @@ export function createCleaningGrid(radius: number, random = Math.random) {
   remaining = total
   const threshold = Math.max(2, Math.ceil(total * 0.015))
   return {
+    worldX,
+    worldZ,
     dirt,
     stains,
     total,
@@ -114,7 +128,15 @@ export function createCleaningGrid(radius: number, random = Math.random) {
         : Math.floor((100 * (total - remaining)) / total)
     },
     canPaint(x: number, z: number) {
-      return allowed[row(z) * columns + col(x)] === 1
+      const cx = col(x),
+        cy = row(z)
+      return (
+        cx >= 0 &&
+        cx < columns &&
+        cy >= 0 &&
+        cy < rows &&
+        allowed[cy * columns + cx] === 1
+      )
     },
     sweep(
       x: number,
@@ -123,8 +145,7 @@ export function createCleaningGrid(radius: number, random = Math.random) {
       erase?: (i: number, kind: number) => void,
     ) {
       const cx = col(x),
-        cy = row(z),
-        range = Math.ceil(radius / cell)
+        cy = row(z)
       for (
         let j = Math.max(0, cy - range);
         j <= Math.min(rows - 1, cy + range);

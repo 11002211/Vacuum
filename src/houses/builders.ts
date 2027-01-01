@@ -11,7 +11,7 @@ import earcut from 'earcut'
 import type { RegisterCaster } from '../core/engine'
 import type { Materials } from '../core/textures'
 import { forms } from '../core/forms'
-import { floorHeight } from './houseLayout'
+import type { HouseLayout } from './types'
 
 export function outline(w: number, d: number, r: number) {
   const path: V[] = []
@@ -54,6 +54,7 @@ export function createBuilders(
   root: TransformNode,
   m: Materials,
   register: RegisterCaster,
+  layout: HouseLayout,
 ) {
   const scene = root.getScene()
   const { place, lathe, tube } = forms(root, (mesh) => {
@@ -134,7 +135,7 @@ export function createBuilders(
       CreateGround('contact', { width, height }, scene),
       m.contact,
       x,
-      floorHeight(x, z) + 0.002,
+      layout.floorHeight(x, z) + 0.002,
       z,
       false,
     ).isPickable = false

@@ -1,6 +1,6 @@
 import type { createArm } from '../arm/createArm'
 import type { Station } from '../station/createStation'
-import { doorways, rugFootprints } from '../houses/houseLayout'
+import type { HouseLayout } from '../houses/types'
 
 interface AudioState {
   x: number
@@ -77,7 +77,13 @@ function clampVolume(value: number) {
   return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0
 }
 
-function createMixer(ctx: AudioContext, initialVolume: number, muted: boolean) {
+function createMixer(
+  ctx: AudioContext,
+  initialVolume: number,
+  muted: boolean,
+  layout: HouseLayout,
+) {
+  const { rugFootprints, tileRooms, hallRooms, windowRooms } = layout
   let volume = initialVolume
   const nodes = new Set<AudioNode>()
   function keep<T extends AudioNode>(node: T) {
@@ -278,7 +284,7 @@ function createMixer(ctx: AudioContext, initialVolume: number, muted: boolean) {
         break
       }
     }
-    const tile = s.room === 'Mutfak' || s.room === 'Banyo'
+    const tile = tileRooms.includes(s.room)
     const hz = (rug ? 115 : 131) + 94 * motion
     target(motor.gain, s.docked ? 0 : 1)
     target(fundamental, hz)
@@ -298,8 +304,8 @@ function createMixer(ctx: AudioContext, initialVolume: number, muted: boolean) {
     target(scrub.level, 0.28 + 0.12 * wave, 0.019)
     target(scrub.hz, 920 + speed * 450 + wave * 290, 0.02)
     target(hold.level, s.armState === 'carrying' ? 0.085 : 0)
-    const near = s.room === 'Oturma Odası'
-    const distance = near ? 1 : s.room === 'Hol' ? 0.49 : 0.26
+    const near = windowRooms.includes(s.room)
+    const distance = near ? 1 : hallRooms.includes(s.room) ? 0.49 : 0.26
     target(weather.gain, s.rain * distance, 0.22)
     target(glass.frequency, near ? 6500 : 950 + distance * 2200, 0.2)
     target(patter.level, 0.08)
@@ -349,7 +355,8 @@ function createMixer(ctx: AudioContext, initialVolume: number, muted: boolean) {
   }
 }
 
-export function createAudio() {
+export function createAudio(layout: HouseLayout) {
+  const { doorways, tileRooms, windowRooms } = layout
   let volume = 1
   let ctx: AudioContext | undefined,
     mixer: ReturnType<typeof createMixer> | undefined
@@ -374,7 +381,7 @@ export function createAudio() {
             .webkitAudioContext
         if (!Context) return
         ctx = new Context()
-        mixer = createMixer(ctx, volume, muted)
+        mixer = createMixer(ctx, volume, muted, layout)
       }
       if (ctx.state !== 'running') void ctx.resume().catch(() => {})
     } catch {
@@ -389,7 +396,15 @@ export function createAudio() {
     let doorway = -1
     for (let i = 0; i < doorways.length; i++) {
       const d = doorways[i]
-      if (Math.abs(z - d.z) < 0.06 && x >= d.minX && x <= d.maxX) {
+      const crossingStrip =
+        d.w >= d.d
+          ? Math.abs(z - d.z) < Math.max(0.06, d.d / 2) &&
+            x >= d.minX &&
+            x <= d.maxX
+          : Math.abs(x - d.x) < Math.max(0.06, d.w / 2) &&
+            z >= d.minZ &&
+            z <= d.maxZ
+      if (crossingStrip) {
         doorway = i
         break
       }
@@ -432,12 +447,12 @@ export function createAudio() {
     if (bump) mixer.shot('sine', 128, 44, 0.115 * Math.abs(speed), 0.17)
     if (crossing) {
       const room = doorways[doorway].room.name
-      const hz = room === 'Banyo' || room === 'Mutfak' ? 2600 : 1420
+      const hz = tileRooms.includes(room) ? 2600 : 1420
       mixer.tick(hz)
       mixer.tick(hz * 0.91, 0.071)
     }
     if (s.rain > 0.15 && Math.random() < dt * s.rain * 0.85) {
-      const near = s.room === 'Oturma Odası'
+      const near = windowRooms.includes(s.room)
       mixer.drop(
         (near ? 1050 : 560) + Math.random() * 420,
         0,

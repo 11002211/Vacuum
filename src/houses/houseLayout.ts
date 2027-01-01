@@ -1,10 +1,6 @@
-// World-space metres. Rendering and collision detection share these rectangles.
-export interface Aabb2D {
-  minX: number
-  maxX: number
-  minZ: number
-  maxZ: number
-}
+import type { Aabb2D, HouseLayout, Rect, Doorway } from './types'
+import { modernInfo } from './catalog.ts'
+
 function rect(minX: number, maxX: number, minZ: number, maxZ: number) {
   return {
     minX,
@@ -20,7 +16,6 @@ function rect(minX: number, maxX: number, minZ: number, maxZ: number) {
 function footprint(x: number, z: number, w: number, d: number) {
   return rect(x - w / 2, x + w / 2, z - d / 2, z + d / 2)
 }
-export type Rect = ReturnType<typeof rect>
 export const houseBounds = rect(-6, 6, -4.5, 4.5)
 const { minX, maxX, minZ, maxZ } = houseBounds
 const south = -0.8,
@@ -37,12 +32,20 @@ export const zones = {
   bath: zone('Banyo', rect(-1.2, 1.6, minZ, south)),
   kids: zone('Çocuk Odası', rect(1.6, maxX, minZ, south)),
 }
-export const roomZones = Object.values(zones)
+const roomZones = Object.values(zones)
 const { living, foyer, kitchen, bedroom, bath, kids } = zones
 const thickness = 0.1
-function door(room: typeof living, x: number, width: number) {
+function door(room: typeof living, x: number, width: number): Doorway {
   const z = room.minZ === north ? north + thickness / 2 : south - thickness / 2
-  return { ...footprint(x, z, width, thickness), room }
+  const opening = footprint(x, z, width, thickness)
+  return {
+    ...opening,
+    room,
+    returnWaypoints: [
+      { x: opening.x, z: opening.z + (room.minZ === north ? 0.35 : -0.35) },
+      { x: opening.x, z: zones.spine.z },
+    ],
+  }
 }
 export const doorways = [
   door(living, -2.07, 1.38),
@@ -51,7 +54,7 @@ export const doorways = [
   door(bath, 0.27, 1.12),
   door(kids, 3.43, 1.26),
 ]
-export function getCurrentRoomName(x: number, z: number) {
+function getCurrentRoomName(x: number, z: number) {
   if (
     doorways.some(
       (d) => x >= d.minX && x <= d.maxX && z >= d.minZ && z <= d.maxZ,
@@ -70,7 +73,6 @@ export const windowPortal = {
   height: 1.58,
   normal: { x: 0, y: 0, z: -1 },
 }
-export type Portal = typeof windowPortal
 const { center, width, height } = windowPortal
 const left = center.x - width / 2,
   right = center.x + width / 2
@@ -119,7 +121,7 @@ export const wallSegments = [
 ]
 export const stairs = rect(0.9, 1.95, 1.7, 4.3)
 export const treadCount = 11
-export const stationReservedSlot = rect(-0.25, 0.55, maxZ - 0.68, maxZ)
+const stationReservedSlot = rect(-0.25, 0.55, maxZ - 0.68, maxZ)
 export const sconcePosition = {
   x: living.minX + 0.18,
   y: 1.64,
@@ -168,28 +170,28 @@ export const rugs = {
   bedroom: footprint(bed.x, bed.z + 0.6, 2.82, 2.36),
   kids: footprint(3.66, -2.25, 1.85, 1.75),
 }
-export const rugFootprints: Aabb2D[] = Object.values(rugs)
-export function floorHeight(x: number, z: number) {
+const rugFootprints: Aabb2D[] = Object.values(rugs)
+function floorHeight(x: number, z: number) {
   return rugFootprints.some(
     (r) => x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ,
   )
     ? 0.004
     : 0
 }
-export const spawnPoint = {
+const spawnPoint = {
   x: table.x + 0.62,
   z: living.minZ + 0.47,
   yaw: -0.65,
 }
 const { desk, chair, vanity } = furniture
-export const overheadZones: Aabb2D[] = [sofa, table, desk, chair, vanity]
+const overheadZones: Aabb2D[] = [sofa, table, desk, chair, vanity]
 function legs(r: Rect, dx: number, dz: number, size: number) {
   return [-dx, dx].flatMap((x) =>
     [-dz, dz].map((z) => footprint(r.x + x, r.z + z, size, size)),
   )
 }
 // The shoe shelf under the bench leaves only 81 mm of clearance.
-export const colliders: Aabb2D[] = [
+const colliders: Aabb2D[] = [
   ...wallSegments.filter((w) => w.base === 0),
   ...Object.values(furniture).filter((r) => !overheadZones.includes(r)),
   ...legs(sofa, 1.09, 0.34, 0.08),
@@ -205,7 +207,7 @@ export const colliders: Aabb2D[] = [
   ),
 ]
 
-export const cameraWallColliders: Aabb2D[] = [
+const cameraWallColliders: Aabb2D[] = [
   ...wallSegments.filter((w) => w.base === 0),
   furniture.fridge,
   furniture.wardrobe,
@@ -214,12 +216,12 @@ export const cameraWallColliders: Aabb2D[] = [
   // Include the brass sconce projection in its host wall.
   rect(minX, minX + 0.18, sconcePosition.z - 0.08, sconcePosition.z + 0.08),
 ]
-export const dropOffZone = { x: 1.35, z: 1, radius: 0.3 }
-export const dockApproach = {
+const dropOffZone = { x: 1.35, z: 1, radius: 0.3 }
+const dockApproach = {
   x: stationReservedSlot.x,
   z: stationReservedSlot.minZ - 0.32,
 }
-export const obstacleSpawns = [
+const obstacleSpawns = [
   { id: 1, kind: 'remote', x: -2.48, z: 1.33, yaw: 0.56 },
   { id: 2, kind: 'slipper', x: -4.66, z: 2.25, yaw: -0.7 },
   { id: 3, kind: 'coil', x: 1.26, z: -0.17, yaw: 0.3 },
@@ -229,3 +231,47 @@ export const obstacleSpawns = [
   { id: 7, kind: 'cloth', x: 0.22, z: -2.65, yaw: 1.2 },
   { id: 8, kind: 'block', x: 3.83, z: -2.12, yaw: -0.3 },
 ] as const
+
+function spill(room: string, footprint: Rect, radius: number) {
+  return { x: footprint.x, z: footprint.z, room, footprint, radius }
+}
+
+export const modernLayout: HouseLayout = {
+  ...modernInfo,
+  houseBounds,
+  roomZones,
+  doorways,
+  getCurrentRoomName,
+  windowPortal,
+  wallSegments,
+  rugFootprints,
+  floorHeight,
+  spawnPoint,
+  stationReservedSlot,
+  dockPose: { x: 0.15, z: 3.98, yaw: Math.PI },
+  dockApproach,
+  dropOffZone,
+  colliders,
+  overheadZones,
+  cameraWallColliders,
+  directApproachZone: rect(-0.05, 0.85, 1.65, maxZ),
+  returnWaypoints: [{ x: dockApproach.x, z: zones.spine.z }],
+  sconcePosition,
+  lampPosition: { x: furniture.lamp.x, y: 1.48, z: furniture.lamp.z },
+  roomFixturePositions: Object.fromEntries(
+    [zones.spine, kitchen, bath, bedroom, kids].map(({ name, x, z }) => [
+      name,
+      { x, z },
+    ]),
+  ),
+  shaftMask: { minX: sofa.minX, minZ: sofa.minZ },
+  tileRooms: [kitchen.name, bath.name],
+  windowRooms: [living.name],
+  hallRooms: [foyer.name],
+  spillZones: [
+    spill(kitchen.name, furniture.northRun, 0.8),
+    spill(kitchen.name, furniture.eastRun, 0.8),
+    spill(living.name, table, 1.05),
+  ],
+  obstacleSpawns,
+}

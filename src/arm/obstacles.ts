@@ -4,23 +4,21 @@ import { Vector3 as V } from '@babylonjs/core/Maths/math.vector'
 import type { Materials } from '../core/textures'
 import type { RegisterCaster } from '../core/engine'
 import { createBuilders } from '../houses/builders'
-import {
-  dropOffZone as zone,
-  floorHeight,
-  obstacleSpawns,
-} from '../houses/houseLayout'
+import type { HouseLayout } from '../houses/types'
 import { forms } from '../core/forms'
 
 export function createObstacles(
   scene: Scene,
   m: Materials,
   register: RegisterCaster,
+  layout: HouseLayout,
 ) {
+  const { dropOffZone: zone, obstacleSpawns } = layout
   const items = obstacleSpawns.map(({ kind, x, z, yaw, id }) => {
     const root = new TransformNode(kind, scene)
-    root.position.set(x, floorHeight(x, z), z)
+    root.position.set(x, layout.floorHeight(x, z), z)
     root.rotation.y = yaw
-    const { rounded, lathe, tube } = createBuilders(root, m, register)
+    const { rounded, lathe, tube } = createBuilders(root, m, register, layout)
     switch (kind) {
       case 'remote':
         rounded('case', m.darkRubber, 0, 0.012, 0, 0.055, 0.024, 0.144, 0.017)

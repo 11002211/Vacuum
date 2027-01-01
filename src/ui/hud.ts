@@ -1,3 +1,5 @@
+import { MAPS } from '../houses/registry'
+import type { MapInfo } from '../houses/types'
 import { saveSettings, scaleInput, type DEFAULT_SETTINGS } from './settings'
 import type { CameraMode } from '../robot/controller'
 import type { Station } from '../station/createStation'
@@ -10,7 +12,9 @@ export function createHud(
   apply: (q: QualityPreset) => void,
   changeWeather: (w: Weather) => void,
   settings: typeof DEFAULT_SETTINGS,
+  map: MapInfo,
   actions: {
+    selectMap(id: string): void
     unlock(): void
     setVolume(value: number): void
     previewVolume(): void
@@ -32,6 +36,8 @@ export function createHud(
    </svg>
    <h1 id="title">Vacuum</h1>
    <p>Akıllı Robot Süpürge Simülasyonu</p>
+   <label for="map">Harita <select id="map" aria-describedby="map-description"></select></label>
+   <small id="map-description"></small>
    <button id="play" autofocus>Oyna</button>
    <button id="menu-settings">Ayarlar</button>
    <button id="menu-help">Nasıl Oynanır</button>
@@ -235,6 +241,13 @@ export function createHud(
       close()
     }
   }
+  const maps = menu.querySelector<HTMLSelectElement>('#map')!
+  for (const option of MAPS) maps.add(new Option(option.name, option.id))
+  maps.value = map.id
+  menu.querySelector('#map-description')!.textContent = map.subtitle
+  maps.onchange = () => {
+    if (maps.value !== map.id) actions.selectMap(maps.value)
+  }
   menu.oncancel = (event) => event.preventDefault()
   hud.querySelector<HTMLButtonElement>('#play')!.onclick = () => {
     actions.unlock()
@@ -313,6 +326,7 @@ export function createHud(
       name: string,
       percent: number,
       count: number,
+      totalItems: number,
       active: boolean,
       station: Station,
       complete: boolean,
@@ -337,7 +351,7 @@ export function createHud(
       if (dock.getAttribute('aria-pressed') !== String(busy))
         dock.setAttribute('aria-pressed', String(busy))
       const text = '%' + percent + ' Temiz',
-        items = count + '/8 Eşya'
+        items = count + '/' + totalItems + ' Eşya'
       if (cleaned.textContent !== text) cleaned.textContent = text
       if (delivered.textContent !== items) delivered.textContent = items
       arm.classList.toggle('ready', active)
