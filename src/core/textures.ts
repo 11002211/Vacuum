@@ -70,6 +70,24 @@ export function createMaterialLibrary(scene: Scene) {
             h = -0.55
             r += 0.06
           }
+        } else if (pattern === 'tile') {
+          const seam = x % 128 < 2 || y % 128 < 2
+          h = seam ? -0.5 : n * 0.045
+          light = seam
+            ? -0.28
+            : n * 0.025 +
+              0.03 * Math.sin(Math.floor(x / 128) * 3 + Math.floor(y / 128))
+          if (seam) r = 0.82
+        } else if (pattern === 'quartz' || pattern === 'terrazzo') {
+          const cell = pattern === 'quartz' ? 5 : 14
+          const phase =
+            Math.sin(Math.floor(x / cell) * 73 + Math.floor(y / cell) * 131) *
+            782.9
+          const chip =
+            Math.hypot((x % cell) - cell * 0.5, (y % cell) - cell * 0.5) <
+            cell * (0.24 + 0.18 * Math.sin(phase))
+          light = n * 0.09 + (chip ? 0.38 * Math.cos(phase) : 0)
+          r += chip ? 0.07 : 0
         } else if (pattern === 'marble') {
           const wave =
             x * 0.019 +
@@ -81,11 +99,12 @@ export function createMaterialLibrary(scene: Scene) {
           light = 0.04 * Math.sin(wave) - vein * 0.32 + n * 0.024
           h = light * 0.14
           r += vein * 0.05
-        } else if (pattern === 'weave' || pattern === 'rug') {
+        } else if (['weave', 'rug', 'pastel', 'stripe'].includes(pattern)) {
           h =
             (Math.sin((x * Math.PI) / 2) + Math.sin((y * Math.PI) / 2)) * 0.14 +
             n * 0.24
           light = h * 0.52
+          if (pattern === 'stripe' && x % 64 < 23) light -= 0.32
         } else if (pattern === 'metal') {
           light = brush * 0.18 + n * 0.045
           h = light
@@ -119,6 +138,12 @@ export function createMaterialLibrary(scene: Scene) {
             green *= 0.52
             blue *= 0.46
           }
+        }
+        if (pattern === 'pastel') {
+          const band = Math.floor(Math.hypot(x - 120, y - 350) / 40) % 4
+          red *= [0.95, 0.73, 1, 0.99][band]
+          green *= [0.71, 0.9, 0.89, 0.95][band]
+          blue *= [0.67, 0.91, 0.61, 0.84][band]
         }
         const offset = 4 * i
         base.data[offset] = red
@@ -205,7 +230,14 @@ export function createMaterialLibrary(scene: Scene) {
     leaf: material('leaf', '#506338', 0.63),
     leafLight: material('new leaf', '#8c9a53', 0.58),
     soil: material('soil', '#3c291f', 0.94),
-    display: material('TV glass', '#141312', 0.16, 0.38),
+    display: material('TV glass', '#24303c', 0.12, 0.08),
+    tile: surface('porcelain', '#ebdfce', 0.35, 0, 'tile', 2),
+    quartz: surface('quartz', '#454140', 0.24, 0, 'quartz'),
+    terrazzo: surface('terrazzo', '#dfd5bf', 0.45, 0, 'terrazzo', 3),
+    pastel: surface('pastel', '#ffffff', 0.93, 0, 'pastel'),
+    bedding: surface('linen duvet', '#f0dfcc', 0.91, 0, 'weave', 2),
+    stripe: surface('candy stripe', '#94cbda', 0.88, 0, 'stripe'),
+    paleWood: surface('ash', '#f7daa4', 0.48, 0, 'wood', 2, 3),
     led: glow('warm LED', '#ffac52', 3.4),
     oakParquet: surface('oak', '#daa673', 0.49, 0, 'oak', 2, 2),
     plasterWall: surface('plaster', '#fff6e8', 0.92, 0, 'fine', 3, 2),

@@ -10,6 +10,7 @@ export function createHud(
   const hud = document.createElement('div')
   hud.id = 'hud'
   hud.innerHTML = `
+ <span id="room" aria-live="polite"></span>
  <div class="bar">
  <label class="weather">
  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
@@ -28,6 +29,7 @@ export function createHud(
   document.body.append(hud)
   const events = new AbortController()
   const opts = { signal: events.signal }
+  const room = hud.querySelector('#room')!
   const fps = hud.querySelector('#fps')!
   const screen = hud.querySelector<HTMLButtonElement>('#screen')!
   const stick = hud.querySelector<HTMLElement>('#stick')!
@@ -128,6 +130,9 @@ export function createHud(
   let last = 0
   const input = { moveX: 0, moveY: 0 }
   return {
+    setRoom(name: string) {
+      if (room.textContent !== name) room.textContent = name
+    },
     read(value: number) {
       const now = performance.now()
       if (now - last > 330) {

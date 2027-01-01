@@ -1,15 +1,14 @@
 import type { Scene } from '@babylonjs/core/scene'
-import { Constants } from '@babylonjs/core/Engines/constants'
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture'
 import { Vector3 } from '@babylonjs/core/Maths/math.vector'
 import { Color4 } from '@babylonjs/core/Maths/math.color'
 import { Mesh } from '@babylonjs/core/Meshes/mesh'
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
-import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder'
 import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder'
 import { ParticleSystem } from '@babylonjs/core/Particles/particleSystem'
-import { opening, type Lighting } from './lighting'
+import type { Portal } from '../houses/houseLayout'
+import { createShaftMaterial, type Lighting } from './lighting'
 import { presets, type QualityPreset } from './quality'
 
 const vertex = `
@@ -43,14 +42,7 @@ uniform vec3 sunDir,skyTint,beam,cameraPosition,origin;
 uniform float clock,cloud,rain;
 ${noise}
 void main(){
-  vec3 ray=normalize(local);
-  // Leave the cutaway on a studio backdrop. Shade clouds only through the aperture.
-  float t=(origin.z-cameraPosition.z)/max(.001,ray.z);
-  vec2 hit=cameraPosition.xy+t*ray.xy-origin.xy;
-  if(t<0.||ray.z<=0.||abs(hit.x)>1.055||abs(hit.y)>.795){
-    gl_FragColor=vec4(mix(vec3(.012,.009,.008),vec3(.092,.077,.061),smoothstep(-.9,.23,ray.y)),1.);
-    return;
-  }
+  vec3 ray=normalize(origin+local-cameraPosition);
   float altitude=smoothstep(-.28,.21,ray.y);
   vec3 horizon=mix(beam,skyTint,.54)*(1.55-rain*.98);
   vec3 sky=mix(horizon,skyTint*vec3(.18,.54,1.3),altitude);
@@ -96,38 +88,12 @@ void main(){
   gl_FragColor=vec4(vec3(.55,.73,.88)+a*.67,rain*(a*.68+.055*(1.-exterior)));
 }`
 
-// Each sheet follows the light from a different height of the aperture.
-// Opaque geometry depth-tests individual samples before additive integration.
-const shaftVertex = `
-precision highp float;
-attribute vec3 position;
-uniform mat4 viewProjection;
-uniform vec3 origin,sunDir;
-varying vec3 worldPos,source;
-void main(){
-  source=origin+vec3(position.x,position.y,-.04);
-  worldPos=source+sunDir*position.z*source.y/max(-sunDir.y,.1);
-  gl_Position=viewProjection*vec4(worldPos,1.);
-}`
-const shaftFragment = `
-precision highp float;
-varying vec3 worldPos,source;
-uniform vec3 cameraPosition,beam,sunDir;
-uniform float strength;
-void main(){
-  float across=source.x+1.65;
-  float windowEdge=1.-smoothstep(.74,1.04,abs(across));
-  float bars=smoothstep(.012,.12,abs(abs(across)-.35))*smoothstep(.01,.1,abs(source.y-1.84));
-  vec3 view=normalize(cameraPosition-worldPos);
-  vec3 normal=normalize(vec3(0.,-sunDir.z,sunDir.y));
-  float fresnel=pow(1.-abs(dot(normal,view)),3.);
-  float dist=length(worldPos-source);
-  float density=exp(-.62*dist)*smoothstep(.0,.36,worldPos.y)*smoothstep(.0,.14,dist);
-  density*=smoothstep(-2.5,-2.12,worldPos.z)*(1.-smoothstep(2.6,3.,worldPos.x));
-  gl_FragColor=vec4(beam,strength*windowEdge*mix(.22,1.,bars)*density*(1.-.83*fresnel));
-}`
-
-function createDust(scene: Scene, lights: Lighting) {
+function createDust(scene: Scene, lights: Lighting, portal: Portal) {
+  const opening = Vector3.FromArray([
+    portal.center.x,
+    portal.center.y,
+    portal.center.z,
+  ])
   const dust = new ParticleSystem('window dust', 320, scene)
   const sprite = new DynamicTexture('mote', 32, scene, false)
   const ctx = sprite.getContext()
@@ -142,12 +108,12 @@ function createDust(scene: Scene, lights: Lighting) {
   dust.emitter = opening
   dust.startPositionFunction = (_, p) => {
     const d = lights.sun.direction
-    const y = 0.85 + Math.random() * 1.34
-    const t = Math.min((y - 0.24) / -d.y, 4.2) * Math.random()
+    const y = opening.y + (Math.random() - 0.5) * portal.height * 0.76
+    const t = Math.min((y - 0.24) / -d.y, 3.15) * Math.random()
     p.set(
-      opening.x + (Math.random() - 0.5) * 1.86 + d.x * t,
+      opening.x + (Math.random() - 0.72) * portal.width * 0.46 + d.x * t,
       y + d.y * t,
-      2.4 + d.z * t,
+      opening.z - 0.12 + d.z * t,
     )
   }
   dust.direction1 = new Vector3(-0.045, 0.01, -0.055)
@@ -164,21 +130,27 @@ function createDust(scene: Scene, lights: Lighting) {
   return dust
 }
 
-export function createWeather(scene: Scene, glass: Mesh, lights: Lighting) {
+export function createWeather(
+  scene: Scene,
+  glass: Mesh,
+  lights: Lighting,
+  portal: Portal,
+) {
+  const { width, height, center, normal } = portal
+  const opening = new Vector3(center.x, center.y, center.z)
   const { state, sun } = lights
   function shader(
     name: string,
     fragmentSource: string,
     uniforms: string[],
     transparent = true,
-    vertexSource = vertex,
   ) {
     const mat = new ShaderMaterial(
       name,
       scene,
-      { vertexSource, fragmentSource },
+      { vertexSource: vertex, fragmentSource },
       {
-        attributes: vertexSource === vertex ? ['position', 'uv'] : ['position'],
+        attributes: ['position', 'uv'],
         uniforms: ['worldViewProjection', 'viewProjection', ...uniforms],
         needAlphaBlending: transparent,
       },
@@ -187,14 +159,17 @@ export function createWeather(scene: Scene, glass: Mesh, lights: Lighting) {
     mat.fogEnabled = false
     return mat
   }
-  const dome = CreateSphere(
-    'atmosphere',
-    { diameter: 54, segments: 20, sideOrientation: Mesh.BACKSIDE },
+  const backing = CreatePlane(
+    'exterior sky',
+    { width, height, sideOrientation: Mesh.DOUBLESIDE },
     scene,
   )
-  dome.infiniteDistance = true
-  dome.isPickable = false
-  dome.receiveShadows = false
+  backing.parent = glass.parent
+  backing.position
+    .copyFrom(opening)
+    .subtractInPlace(new Vector3(normal.x, normal.y, normal.z).scale(0.2))
+  backing.isPickable = false
+  backing.receiveShadows = false
   const sky = shader(
     'sky',
     skySource,
@@ -210,18 +185,19 @@ export function createWeather(scene: Scene, glass: Mesh, lights: Lighting) {
     ],
     false,
   )
-  sky.setVector3('origin', opening)
-  dome.material = sky
+  sky.setVector3('origin', backing.position)
+  backing.material = sky
   const panes = [0, 1].map((i) => {
     const pane = CreatePlane(
       i ? 'exterior rain' : 'droplets',
-      { width: 2.1, height: 1.58 },
+      { width, height },
       scene,
     )
     pane.parent = glass.parent
     pane.position.copyFrom(glass.position)
     pane.position.z += i ? 0.028 : -0.012
     pane.isPickable = false
+    pane.receiveShadows = false
     const mat = shader(pane.name, rainSource, [
       'clock',
       'rain',
@@ -232,16 +208,7 @@ export function createWeather(scene: Scene, glass: Mesh, lights: Lighting) {
     pane.material = mat
     return { pane, mat }
   })
-  const rays = shader(
-    'window shafts',
-    shaftFragment,
-    ['origin', 'sunDir', 'cameraPosition', 'beam', 'strength'],
-    true,
-    shaftVertex,
-  )
-  rays.alphaMode = Constants.ALPHA_ADD
-  rays.backFaceCulling = false
-  rays.setVector3('origin', opening)
+  const rays = createShaftMaterial(scene, portal)
   let shaft: Mesh | undefined, dust: ParticleSystem | undefined
   let clock = 0,
     quality = presets.Orta
@@ -256,14 +223,15 @@ export function createWeather(scene: Scene, glass: Mesh, lights: Lighting) {
       dust = undefined
       return
     }
-    dust ??= createDust(scene, lights)
+    dust ??= createDust(scene, lights, portal)
     const data = new VertexData()
     const positions: number[] = [],
       indices: number[] = []
     for (let i = 0; i < n; i++) {
-      const h = ((i + 0.5) / n - 0.5) * 1.52,
+      const h = ((i + 0.5) / n - 0.5) * height * 0.88,
         k = i * 4
-      positions.push(-1.04, h, 0, 1.04, h, 0, 1.04, h, 1, -1.04, h, 1)
+      const half = width * 0.32
+      positions.push(-half, h, 0, half, h, 0, half, h, 1, -half, h, 1)
       indices.push(k, k + 1, k + 2, k, k + 2, k + 3)
     }
     data.positions = positions
@@ -298,7 +266,7 @@ export function createWeather(scene: Scene, glass: Mesh, lights: Lighting) {
     rays
       .setVector3('sunDir', sun.direction)
       .setColor3('beam', state.beam)
-      .setFloat('strength', (state.opacity * 2.2) / quality.layers)
+      .setFloat('strength', (state.opacity * 1.65) / quality.layers)
   }
   return {
     apply,
@@ -308,7 +276,7 @@ export function createWeather(scene: Scene, glass: Mesh, lights: Lighting) {
       dust?.dispose()
       shaft?.dispose()
       rays.dispose()
-      dome.dispose()
+      backing.dispose()
       sky.dispose()
       for (const { pane, mat } of panes) {
         pane.dispose()
