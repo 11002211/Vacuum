@@ -1,15 +1,24 @@
+import { climates, type Weather } from '../core/lighting'
 import { presets, type QualityPreset } from '../core/quality'
 import './style.css'
 
 export function createHud(
   initial: QualityPreset,
   apply: (q: QualityPreset) => void,
+  changeWeather: (w: Weather) => void,
 ) {
   const hud = document.createElement('div')
   hud.id = 'hud'
   hud.innerHTML = `
  <div class="bar">
- <div role="group" aria-label="Grafik kalitesi"></div>
+ <label class="weather">
+ <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+ <select id="weather" aria-label="Hava durumu"></select>
+ </label>
+ <label class="quality">
+ <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>
+ <select id="quality" aria-label="Grafik kalitesi"></select>
+ </label>
  <span id="fps">– FPS</span>
  <button id="screen"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2 7V2H7 M11 2H16V7 M16 11V16H11 M7 16H2V11"/></svg><span>Tam Ekran</span></button>
  </div>
@@ -19,25 +28,26 @@ export function createHud(
   document.body.append(hud)
   const events = new AbortController()
   const opts = { signal: events.signal }
-  const group = hud.querySelector('[role=group]')!
   const fps = hud.querySelector('#fps')!
   const screen = hud.querySelector<HTMLButtonElement>('#screen')!
   const stick = hud.querySelector<HTMLElement>('#stick')!
   const knob = stick.querySelector('div')!
-  function select(q: QualityPreset) {
-    for (const button of group.children)
-      button.setAttribute('aria-pressed', String(button.textContent === q))
-  }
-  for (const q of Object.keys(presets) as QualityPreset[]) {
-    const button = document.createElement('button')
-    button.textContent = q
-    button.onclick = () => {
-      apply(q)
-      select(q)
+  function selector<T extends string>(
+    id: string,
+    values: Record<T, unknown>,
+    value: T,
+    change: (v: T) => void,
+  ) {
+    const element = hud.querySelector<HTMLSelectElement>(id)!
+    for (const name of Object.keys(values)) element.add(new Option(name, name))
+    element.value = value
+    element.onchange = () => {
+      change(element.value as T)
+      element.blur()
     }
-    group.append(button)
   }
-  select(initial)
+  selector<Weather>('#weather', climates, 'Güneşli', changeWeather)
+  selector<QualityPreset>('#quality', presets, initial, apply)
   function fullscreen() {
     screen.querySelector('span')!.textContent = document.fullscreenElement
       ? 'Çıkış'
@@ -93,6 +103,12 @@ export function createHud(
       }
   const keys = new Set<string>()
   function key(e: KeyboardEvent) {
+    if (
+      e.target instanceof HTMLSelectElement &&
+      e.code.startsWith('Arrow') &&
+      e.type === 'keydown'
+    )
+      return
     if (!/^(Arrow(Left|Right|Up|Down)|Key[WASD])$/.test(e.code)) return
     if (e.code.startsWith('Arrow')) e.preventDefault()
     if (e.type === 'keydown') keys.add(e.code)

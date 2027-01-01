@@ -3,11 +3,9 @@ import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial'
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture'
 import { Texture } from '@babylonjs/core/Materials/Textures/texture'
 import type { Scene } from '@babylonjs/core/scene'
-import { presets } from './quality'
 
 export type Materials = ReturnType<typeof createMaterialLibrary>
 export function createMaterialLibrary(scene: Scene) {
-  const size = presets.Orta.textureSize
   const owned: (PBRMaterial | DynamicTexture)[] = []
   function material(
     name: string,
@@ -34,13 +32,17 @@ export function createMaterialLibrary(scene: Scene) {
     u = 1,
     v = u,
   ) {
+    const size =
+      pattern === 'oak' || pattern === 'marble' || pattern === 'rug'
+        ? 1024
+        : 512
     const m = material(name, color, 1, 1)
     const heights = new Float32Array(size * size)
     const base = new ImageData(size, size),
       packed = new ImageData(size, size),
       normal = new ImageData(size, size)
     for (let y = 0; y < size; y++) {
-      const row = Math.floor(y / 32)
+      const row = Math.floor(y / (size / 16))
       const brush = noise()
       for (let x = 0; x < size; x++) {
         const i = y * size + x,
@@ -50,8 +52,9 @@ export function createMaterialLibrary(scene: Scene) {
           r = rough + n * 0.04
         if (pattern === 'wood' || pattern === 'oak') {
           const oak = pattern === 'oak'
-          const px = (x + row * 93) % 256
-          const seam = oak && (px < 2 || y % 32 < 2)
+          const plank = x / (size / 2) + row * 0.363
+          const px = ((plank % 1) * size) / 2
+          const seam = oak && (px < 2 || y % (size / 16) < 2)
           const phase =
             y + Math.sin(x * 0.024 + row) * 1.6 + Math.sin(x * 0.06) * 0.35
           const grain =
@@ -60,9 +63,7 @@ export function createMaterialLibrary(scene: Scene) {
             n * 0.08
           light =
             grain +
-            (oak
-              ? Math.sin(row * 42 + Math.floor((x + row * 93) / 256) * 8) * 0.09
-              : 0)
+            (oak ? Math.sin(row * 42 + Math.floor(plank) * 8) * 0.09 : 0)
           h = grain * 0.65
           if (seam) {
             light -= 0.25
@@ -71,8 +72,8 @@ export function createMaterialLibrary(scene: Scene) {
           }
         } else if (pattern === 'marble') {
           const wave =
-            x * 0.038 +
-            y * 0.022 +
+            x * 0.019 +
+            y * 0.011 +
             Math.sin(y * 0.042) +
             0.22 * Math.sin(x * 0.13 + y * 0.08) +
             n * 0.12
@@ -80,7 +81,7 @@ export function createMaterialLibrary(scene: Scene) {
           light = 0.04 * Math.sin(wave) - vein * 0.32 + n * 0.024
           h = light * 0.14
           r += vein * 0.05
-        } else if (pattern === 'weave') {
+        } else if (pattern === 'weave' || pattern === 'rug') {
           h =
             (Math.sin((x * Math.PI) / 2) + Math.sin((y * Math.PI) / 2)) * 0.14 +
             n * 0.24
@@ -92,8 +93,41 @@ export function createMaterialLibrary(scene: Scene) {
         }
         heights[i] = h
         const shade = 225 * (1 + light)
-        base.data.set([shade, shade, shade, 255], 4 * i)
-        packed.data.set([255, r * 255, metal * 255, 255], 4 * i)
+        let red = shade,
+          green = shade,
+          blue = shade
+        if (pattern === 'rug') {
+          const a = x / size - 0.5,
+            b = y / size - 0.5
+          const hem = Math.min(0.5 - Math.abs(a), (0.5 - Math.abs(b)) * 0.68)
+          const arc = Math.hypot(a + 0.28, b * 0.68 - 0.21)
+          const arch = Math.hypot(a - 0.29, b * 0.68 + 0.22)
+          if (
+            hem < 0.012 ||
+            Math.abs(hem - 0.028) < 0.003 ||
+            (arc < 0.44 && arc > 0.27 && arc % 0.021 < 0.004)
+          ) {
+            red *= 0.32
+            green *= 0.28
+            blue *= 0.24
+          } else if (arch < 0.23 || arc < 0.21) {
+            red *= 0.78
+            green *= 0.44
+            blue *= 0.27
+          } else if (arch < 0.3 || (a < -0.27 && b < -0.14)) {
+            red *= 0.47
+            green *= 0.52
+            blue *= 0.46
+          }
+        }
+        const offset = 4 * i
+        base.data[offset] = red
+        base.data[offset + 1] = green
+        base.data[offset + 2] = blue
+        base.data[offset + 3] = 255
+        packed.data[offset] = packed.data[offset + 3] = 255
+        packed.data[offset + 1] = r * 255
+        packed.data[offset + 2] = metal * 255
       }
     }
     // Convert the scalar height field to tangent-space normals with periodic edges.
@@ -106,7 +140,10 @@ export function createMaterialLibrary(scene: Scene) {
         heights[(i + size) % heights.length] -
         heights[(i + heights.length - size) % heights.length]
       const k = 127 / Math.hypot(dx, dy, 1)
-      normal.data.set([128 + k * dx, 128 + k * dy, 128 + k, 255], i * 4)
+      normal.data[i * 4] = 128 + k * dx
+      normal.data[i * 4 + 1] = 128 + k * dy
+      normal.data[i * 4 + 2] = 128 + k
+      normal.data[i * 4 + 3] = 255
     }
     function map(kind: string, data: ImageData) {
       const canvas = document.createElement('canvas')
@@ -161,6 +198,15 @@ export function createMaterialLibrary(scene: Scene) {
   windowGlass.bumpTexture!.level = 0.01
   return {
     contact,
+    rug: surface('kelim', '#ffe6c3', 0.95, 0, 'rug'),
+    brass: surface('brass', '#e6b46d', 0.31, 0.89, 'metal'),
+    ceramic: material('stoneware', '#f8e4c4', 0.32),
+    charcoal: material('charcoal', '#312b26', 0.7),
+    leaf: material('leaf', '#506338', 0.63),
+    leafLight: material('new leaf', '#8c9a53', 0.58),
+    soil: material('soil', '#3c291f', 0.94),
+    display: material('TV glass', '#141312', 0.16, 0.38),
+    led: glow('warm LED', '#ffac52', 3.4),
     oakParquet: surface('oak', '#daa673', 0.49, 0, 'oak', 2, 2),
     plasterWall: surface('plaster', '#fff6e8', 0.92, 0, 'fine', 3, 2),
     skirtingWood: surface('trim', '#fff9ed', 0.45),
@@ -172,9 +218,8 @@ export function createMaterialLibrary(scene: Scene) {
     darkRubber: surface('rubber', '#19232b', 0.84),
     lampShadeFabric,
     windowGlass,
-    sky: glow('sky', '#c4e8ff', 2),
     bulb: glow('bulb', '#ffce80', 3),
-    status: glow('status', '#23ffcd', 2),
+    status: glow('status', '#ffbd61', 2),
     sensor: material('sensor', '#08131a', 0.11, 0.55),
     piping: material('cord', '#85afa2', 0.85),
     rust: material('terracotta', '#d86c40', 0.86),

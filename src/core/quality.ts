@@ -6,28 +6,55 @@ export const presets = {
     shadowsEnabled: false,
     shadowMapSize: 512,
     pcfQuality: ShadowGenerator.QUALITY_LOW,
-    textureSize: 512,
+    samples: 1,
+    threshold: 1,
+    weight: 0,
+    layers: 0,
+    dust: 0,
+    rain: 0,
   },
   Orta: {
     maxDpr: 1.5,
     shadowsEnabled: true,
     shadowMapSize: 1024,
     pcfQuality: ShadowGenerator.QUALITY_MEDIUM,
-    textureSize: 512,
+    samples: 1,
+    threshold: 0.9,
+    weight: 0.16,
+    layers: 4,
+    dust: 22,
+    rain: 1,
   },
   Yüksek: {
     maxDpr: 2,
     shadowsEnabled: true,
     shadowMapSize: 2048,
     pcfQuality: ShadowGenerator.QUALITY_HIGH,
-    textureSize: 512,
+    samples: 2,
+    threshold: 0.88,
+    weight: 0.2,
+    layers: 8,
+    dust: 48,
+    rain: 2,
+  },
+  Ultra: {
+    maxDpr: 2,
+    shadowsEnabled: true,
+    shadowMapSize: 2048,
+    pcfQuality: ShadowGenerator.QUALITY_HIGH,
+    samples: 4,
+    threshold: 0.86,
+    weight: 0.22,
+    layers: 14,
+    dust: 85,
+    rain: 3,
   },
 }
 export type QualityPreset = keyof typeof presets
 export function readQuality(): QualityPreset {
   try {
     const q = localStorage.getItem('vacuum.quality')
-    if (q === 'Düşük' || q === 'Yüksek') return q
+    if (q === 'Düşük' || q === 'Yüksek' || q === 'Ultra') return q
   } catch {}
   return 'Orta'
 }

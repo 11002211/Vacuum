@@ -26,7 +26,7 @@ export function createRobot(
     0.002,
     0,
     false,
-  )
+  ).isPickable = false
   lathe(
     'bumper',
     m.darkRubber,

@@ -52,14 +52,19 @@ export function createController(
   const camera = new ArcRotateCamera(
     'orbit',
     -1.22,
-    1.12,
+    1.245,
     3.45,
     target,
     robot.root.getScene(),
   )
   camera.minZ = 0.035
   camera.maxZ = 35
-  camera.fov = 0.89
+  function frame() {
+    const ratio = canvas.clientWidth / Math.max(1, canvas.clientHeight)
+    camera.fov = ratio < 1 ? 1.12 : ratio > 1.9 ? 1.04 : 1.045
+  }
+  frame()
+  window.addEventListener('resize', frame)
   camera.lowerRadiusLimit = 1.4
   camera.upperRadiusLimit = 6.5
   camera.lowerBetaLimit = 0.35
@@ -86,13 +91,15 @@ export function createController(
         p.z += (Math.cos(yaw) * speed * dt) / steps
         resolveCircle(p, robot.radius, roomBounds, colliders)
       }
+      p.y = room.floorHeight(p.x, p.z)
       robot.update(dt, speed, turn)
       const follow = 1 - Math.exp(-6 * dt)
-      target.y = Math.min(0.65, camera.radius * 0.18)
+      target.y = Math.min(0.82, camera.radius * 0.238)
       target.x += (p.x - target.x) * follow
       target.z += (p.z - target.z) * follow
     },
     dispose() {
+      window.removeEventListener('resize', frame)
       camera.detachControl()
       camera.dispose()
     },
