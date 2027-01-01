@@ -1,3 +1,4 @@
+import type { CameraMode } from '../robot/controller'
 import type { Station } from '../station/createStation'
 import { climates, type Weather } from '../core/lighting'
 import { presets, type QualityPreset } from '../core/quality'
@@ -12,7 +13,7 @@ export function createHud(
     dock(): void
     arm(): void
     mop(): boolean
-    camera(): boolean
+    camera(): CameraMode
   },
 ) {
   const hud = document.createElement('div')
@@ -74,7 +75,7 @@ export function createHud(
   }
   const shortcuts: Record<string, () => void> = {
     KeyC: () => {
-      camera.textContent = actions.camera() ? 'Takip' : 'Genel'
+      camera.textContent = actions.camera()
     },
     KeyV: () => audio.setAttribute('aria-pressed', String(actions.audio())),
     KeyH: actions.dock,

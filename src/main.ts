@@ -57,9 +57,9 @@ function start() {
   const hud = createHud(app.quality, applyQuality, app.lighting.select, {
     audio: audio.toggleMute,
     camera: () => {
-      const follow = controller.toggleCamera()
-      audio.playToggle('camera', follow)
-      return follow
+      const mode = controller.toggleCamera()
+      audio.playToggle('camera', mode === 'Takip')
+      return mode
     },
     arm: () => {
       if (station.state === 'Boşta') arm.trigger()

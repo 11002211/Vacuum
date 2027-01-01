@@ -150,7 +150,7 @@ function createMixer(ctx: AudioContext) {
   const glass = filter(weather, 'lowpass', 3000)
   const patter = bed(glass, white, 4300),
     rainBody = bed(glass, pink, 1200)
-  const hold = bed(mix, pink, 390, 8)
+  const hold = bed(mix, pink, 390, 3.2)
   const canister = bed(mix, pink, 480)
   const turbine = gain(mix)
   const rpm = oscillator(turbine, 'triangle', 110)
@@ -279,42 +279,42 @@ function createMixer(ctx: AudioContext) {
     target(fundamental, hz)
     target(harmonic, hz * 1.013)
     target(resonance.frequency, hz * 1.22)
-    target(rotor.gain, 0.016 + motion * (rug ? 0.064 : 0.05))
+    target(rotor.gain, 0.045 + motion * (rug ? 0.165 : 0.13))
     target(air.hz, 310 + motion * (rug ? 220 : 490))
     target(intake.frequency, (rug ? 900 : 1800) + motion * 900)
-    target(air.level, 0.15 + 0.6 * motion)
+    target(air.level, 0.03 + 0.11 * motion)
     target(roll.hz, rug ? 128 : tile ? 340 : 195)
-    target(roll.level, motion * (rug ? 0.85 : 0.46))
+    target(roll.level, motion * (rug ? 0.16 : 0.09))
     target(brush.hz, rug ? 950 : tile ? 3250 : 1850)
-    target(brush.level, motion * (rug ? 0.055 : tile ? 0.21 : 0.14))
+    target(brush.level, motion * (rug ? 0.018 : tile ? 0.045 : 0.03))
     phase = (phase + dt * (2.4 + speed * 3.1) * Math.PI * 2) % (Math.PI * 2)
     const wave = Math.sin(phase)
     target(mop.gain, s.wet && !s.docked ? 0.24 + 0.38 * speed : 0)
-    target(scrub.level, 0.72 + 0.27 * wave, 0.019)
+    target(scrub.level, 0.28 + 0.12 * wave, 0.019)
     target(scrub.hz, 920 + speed * 450 + wave * 290, 0.02)
-    target(hold.level, s.armState === 'carrying' ? 0.19 : 0)
+    target(hold.level, s.armState === 'carrying' ? 0.085 : 0)
     const near = s.room === 'Oturma Odası'
     const distance = near ? 1 : s.room === 'Hol' ? 0.49 : 0.26
     target(weather.gain, s.rain * distance, 0.22)
     target(glass.frequency, near ? 6500 : 950 + distance * 2200, 0.2)
-    target(patter.level, 0.19)
-    target(rainBody.level, 0.56)
+    target(patter.level, 0.08)
+    target(rainBody.level, 0.22)
 
     stationTime = changed ? 0 : stationTime + dt
     const empty = s.stationState === 'Boşaltılıyor'
     const wash = s.stationState === 'Yıkanıyor'
     const sweep = Math.sin(Math.PI * Math.min(1, stationTime / 2.2))
-    target(canister.level, empty ? 0.76 + 0.64 * sweep : 0)
+    target(canister.level, empty ? 0.38 + 0.34 * sweep : 0)
     target(canister.hz, 280 + 570 * sweep)
     target(rpm, 93 + 115 * sweep)
     target(turbine.gain, empty ? 0.072 : 0)
-    target(pump.level, wash ? 0.56 : 0)
+    target(pump.level, wash ? 0.24 : 0)
     target(
       rinse.level,
-      wash ? 0.22 + 0.2 * Math.sin(stationTime * 19) : 0,
+      wash ? 0.09 + 0.08 * Math.sin(stationTime * 19) : 0,
       0.025,
     )
-    target(dryer.level, s.stationState === 'Kurutuluyor' ? 0.43 : 0)
+    target(dryer.level, s.stationState === 'Kurutuluyor' ? 0.18 : 0)
   }
   return {
     continuous,
