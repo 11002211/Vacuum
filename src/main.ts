@@ -13,6 +13,7 @@ import { createRobot } from './robot/createRobot'
 import { createController } from './robot/controller'
 import { createWeather } from './core/weather'
 import type { QualityPreset } from './core/quality'
+import { loadSettings } from './ui/settings'
 import { createHud } from './ui/hud'
 
 function start() {
@@ -45,6 +46,8 @@ function start() {
     }
   }
   const audio = createAudio()
+  const settings = loadSettings()
+  audio.setVolume(settings.volume)
   const gestures = new AbortController()
   for (const event of ['pointerdown', 'keydown']) {
     window.addEventListener(event, audio.unlock, {
@@ -54,36 +57,51 @@ function start() {
     })
   }
   let wet = false
-  const hud = createHud(app.quality, applyQuality, app.lighting.select, {
-    audio: audio.toggleMute,
-    camera: () => {
-      const mode = controller.toggleCamera()
-      audio.playToggle('camera', mode === 'Takip')
-      return mode
+  let userMuted = false
+  const hud = createHud(
+    app.quality,
+    applyQuality,
+    app.lighting.select,
+    settings,
+    {
+      unlock: audio.unlock,
+      setVolume: audio.setVolume,
+      previewVolume: audio.previewVolume,
+      audio: () => {
+        userMuted = !userMuted
+        syncMute()
+        return userMuted
+      },
+      camera: () => {
+        const mode = controller.toggleCamera()
+        audio.playToggle('camera', mode === 'Takip')
+        return mode
+      },
+      arm: () => {
+        if (station.state === 'Boşta') arm.trigger()
+      },
+      dock: () => {
+        if (arm.state === 'stowed') controller.dock()
+      },
+      mop: () => {
+        wet = !wet
+        audio.playToggle('mop', wet)
+        return wet
+      },
     },
-    arm: () => {
-      if (station.state === 'Boşta') arm.trigger()
-    },
-    dock: () => {
-      if (arm.state === 'stowed') controller.dock()
-    },
-    mop: () => {
-      wet = !wet
-      audio.playToggle('mop', wet)
-      return wet
-    },
-  })
+  )
   scene.executeWhenReady(() => {
     document.querySelector('output')!.hidden = true
   })
-  let resumeSound = false
+  function syncMute() {
+    if (audio.muted !== (userMuted || hud.silence)) audio.toggleMute()
+  }
+  syncMute()
   app.run((dt, fps) => {
     room.updateFixtures(app.lighting.state.lamp)
-    if (hud.paused) {
-      if (!audio.muted) resumeSound = audio.toggleMute()
-      return
-    }
-    if (resumeSound) resumeSound = audio.toggleMute()
+    syncMute()
+    weather.update(dt)
+    if (hud.paused) return
     const { moveX, moveY } = hud.read(fps)
     const motion = controller.update(dt, moveX, moveY, arm.braking)
     arm.update(dt)
@@ -135,7 +153,6 @@ function start() {
       station,
       cleaning.complete,
     )
-    weather.update(dt)
   })
   window.addEventListener(
     'beforeunload',

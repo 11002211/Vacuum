@@ -1,3 +1,4 @@
+import { saveSettings, scaleInput, type DEFAULT_SETTINGS } from './settings'
 import type { CameraMode } from '../robot/controller'
 import type { Station } from '../station/createStation'
 import { climates, type Weather } from '../core/lighting'
@@ -8,7 +9,11 @@ export function createHud(
   initial: QualityPreset,
   apply: (q: QualityPreset) => void,
   changeWeather: (w: Weather) => void,
+  settings: typeof DEFAULT_SETTINGS,
   actions: {
+    unlock(): void
+    setVolume(value: number): void
+    previewVolume(): void
     audio(): boolean
     dock(): void
     arm(): void
@@ -19,6 +24,39 @@ export function createHud(
   const hud = document.createElement('div')
   hud.id = 'hud'
   hud.innerHTML = `
+ <dialog id="menu" aria-labelledby="title">
+   <svg class="mark" viewBox="0 0 64 64" aria-hidden="true">
+     <circle cx="32" cy="32" r="29"/><path d="M9 32a23 23 0 0 1 46 0M23 53q9 4 18 0"/>
+     <circle cx="32" cy="37" r="8"/><circle cx="32" cy="37" r="4"/>
+     <path d="M27 16h10" stroke-width="3"/>
+   </svg>
+   <h1 id="title">Vacuum</h1>
+   <p>Akıllı Robot Süpürge Simülasyonu</p>
+   <button id="play" autofocus>Oyna</button>
+   <button id="menu-settings">Ayarlar</button>
+   <button id="menu-help">Nasıl Oynanır</button>
+ </dialog>
+ <dialog id="settings" aria-labelledby="settings-title">
+   <h2 id="settings-title">Ayarlar</h2>
+   <label for="volume">Ses Seviyesi <span></span></label>
+   <input type="range" id="volume" min="0" max="100">
+   <label for="sensitivity">Sürüş Hassasiyeti <span></span></label>
+   <input type="range" id="sensitivity" min="60" max="160" step="5">
+   <button>Kapat</button>
+ </dialog>
+ <dialog id="help" aria-labelledby="help-title">
+   <h2 id="help-title">Nasıl Oynanır</h2>
+   <p>Sol kumandayla sür, ekranı sürükleyerek kamerayı döndür. Islak lekeler için paspası aç.</p>
+   <dl>
+     <dt>WASD / Ok Tuşları</dt><dd>Sürüş</dd>
+     <dt>C</dt><dd>Kamera değiştir</dd>
+     <dt>E</dt><dd>Eşya al veya bırak</dd>
+     <dt>M</dt><dd>Paspası aç veya kapat</dd>
+     <dt>H</dt><dd>İstasyona dön veya ayrıl</dd>
+     <dt>V</dt><dd>Sesi aç veya kapat</dd>
+   </dl>
+   <button>Kapat</button>
+ </dialog>
  <dialog id="result" aria-labelledby="outcome">
    <h2 id="outcome"></h2>
    <div><button id="restart"></button><button id="continue">Devam Et</button></div>
@@ -37,6 +75,9 @@ export function createHud(
  </label>
  <span id="fps">– FPS</span>
  <button id="audio" aria-label="Ses" aria-pressed="false" aria-keyshortcuts="V"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14"/><path class="silent" d="m16 9 6 6m0-6-6 6"/></svg></button>
+ <button id="settings-btn" aria-label="Ayarlar" aria-haspopup="dialog">
+   <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M10 2h4l.7 2.6 2.1 1.2 2.6-.6 2 3.5-1.9 2v2.6l1.9 2-2 3.5-2.6-.6-2.1 1.2L14 22h-4l-.7-2.6-2.1-1.2-2.6.6-2-3.5 1.9-2v-2.6l-1.9-2 2-3.5 2.6.6 2.1-1.2z"/></svg>
+ </button>
  <button id="screen"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2 7V2H7 M11 2H16V7 M16 11V16H11 M7 16H2V11"/></svg><span>Tam Ekran</span></button>
  </div>
  <div id="stick" aria-label="Sürüş kolu">
@@ -162,10 +203,69 @@ export function createHud(
         if (active === e.pointerId) release()
       }
   const keys = new Set<string>()
+  const menu = hud.querySelector<HTMLDialogElement>('#menu')!
+  const panel = hud.querySelector<HTMLDialogElement>('#settings')!
+  const help = hud.querySelector<HTMLDialogElement>('#help')!
   const result = hud.querySelector<HTMLDialogElement>('#result')!
   const restart = result.querySelector<HTMLButtonElement>('#restart')!
   const resume = result.querySelector<HTMLButtonElement>('#continue')!
   const outcome = result.querySelector('#outcome')!
+  const paused = () => result.open || menu.open || panel.open || help.open
+  function show(dialog: HTMLDialogElement) {
+    keys.clear()
+    if (active !== undefined && stick.hasPointerCapture(active))
+      stick.releasePointerCapture(active)
+    release()
+    dialog.showModal()
+  }
+  let returnToMenu = false
+  function openPanel(dialog: HTMLDialogElement) {
+    returnToMenu = menu.open
+    if (returnToMenu) menu.close()
+    show(dialog)
+  }
+  for (const dialog of [panel, help]) {
+    const close = () => {
+      dialog.close()
+      if (returnToMenu) show(menu)
+    }
+    dialog.querySelector('button')!.onclick = close
+    dialog.oncancel = (event) => {
+      event.preventDefault()
+      close()
+    }
+  }
+  menu.oncancel = (event) => event.preventDefault()
+  hud.querySelector<HTMLButtonElement>('#play')!.onclick = () => {
+    actions.unlock()
+    menu.close()
+    hud.classList.remove('starting')
+  }
+  hud.querySelector<HTMLButtonElement>('#menu-settings')!.onclick = () =>
+    openPanel(panel)
+  hud.querySelector<HTMLButtonElement>('#settings-btn')!.onclick = () =>
+    openPanel(panel)
+  hud.querySelector<HTMLButtonElement>('#menu-help')!.onclick = () =>
+    openPanel(help)
+  for (const field of ['volume', 'sensitivity'] as const) {
+    const slider = panel.querySelector<HTMLInputElement>('#' + field)!
+    const value = panel.querySelector('label[for="' + field + '"] span')!
+    const display = () => {
+      value.textContent = '%' + slider.value
+      slider.setAttribute('aria-valuetext', value.textContent)
+    }
+    slider.value = String(Math.round(settings[field] * 100))
+    display()
+    slider.oninput = () => {
+      settings[field] = slider.valueAsNumber / 100
+      display()
+      saveSettings(settings)
+      if (field === 'volume') actions.setVolume(settings.volume)
+    }
+    if (field === 'volume') slider.onchange = actions.previewVolume
+  }
+  hud.classList.add('starting')
+  show(menu)
   let acknowledged = false
   restart.onclick = () => location.reload()
   resume.onclick = () => {
@@ -174,7 +274,7 @@ export function createHud(
   }
   result.oncancel = (e) => e.preventDefault()
   function key(e: KeyboardEvent) {
-    if (result.open) return
+    if (paused()) return
     if (shortcuts[e.code] && !e.metaKey && !e.ctrlKey && !e.altKey) {
       if (e.type === 'keydown' && !e.repeat) shortcuts[e.code]()
       return
@@ -187,8 +287,8 @@ export function createHud(
       return
     if (!/^(Arrow(Left|Right|Up|Down)|Key[WASD])$/.test(e.code)) return
     if (e.code.startsWith('Arrow')) e.preventDefault()
-    if (e.type === 'keydown') keys.add(e.code)
-    else keys.delete(e.code)
+    if (e.type === 'keyup') keys.delete(e.code)
+    else if (!e.repeat) keys.add(e.code)
   }
   window.addEventListener('keydown', key, opts)
   window.addEventListener('keyup', key, opts)
@@ -202,10 +302,12 @@ export function createHud(
   )
   const held = (a: string, b: string) => Number(keys.has(a) || keys.has(b))
   let last = 0
-  const input = { moveX: 0, moveY: 0 }
   return {
     get paused() {
-      return result.open
+      return paused()
+    },
+    get silence() {
+      return result.open || menu.open
     },
     setStatus(
       name: string,
@@ -216,14 +318,12 @@ export function createHud(
       complete: boolean,
     ) {
       if (!result.open && (station.depleted || (complete && !acknowledged))) {
-        keys.clear()
-        release()
         outcome.textContent = station.depleted
           ? 'Şarj Bitti — Görev Başarısız'
           : 'Ev Tertemiz — %100'
         restart.textContent = station.depleted ? 'Tekrar Dene' : 'Tekrar Oyna'
         resume.hidden = station.depleted
-        result.showModal()
+        show(result)
       }
       const busy = station.state !== 'Boşta'
       const status = busy
@@ -251,10 +351,8 @@ export function createHud(
       }
       const dx = x + held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft')
       const dy = y + held('KeyW', 'ArrowUp') - held('KeyS', 'ArrowDown')
-      const scale = Math.max(1, Math.hypot(dx, dy))
-      input.moveX = dx / scale
-      input.moveY = dy / scale
-      return input
+      const scaled = scaleInput(dx, dy, settings.sensitivity)
+      return { moveX: scaled.x, moveY: scaled.y }
     },
     dispose() {
       events.abort()

@@ -94,7 +94,7 @@ label svg {
   left: 0.68em;
   color: #d8a862;
 }
-label::after {
+.bar label::after {
   content: '';
   position: absolute;
   right: 0.83em;
@@ -183,7 +183,8 @@ svg {
     width: 3em;
   }
 }
-#audio {
+#audio,
+#settings-btn {
   width: clamp(30px, 3.7vmin, 40px);
   flex-shrink: 0;
   padding: 0;
@@ -198,9 +199,10 @@ svg {
     display: none;
   }
   select {
-    padding-left: 0.76em;
+    padding-left: 0.55em;
   }
   .bar {
+    padding: 2px;
     font-size: 10px;
     gap: 0;
   }
@@ -251,6 +253,12 @@ svg {
 #progress {
   left: calc(env(safe-area-inset-left) + clamp(8px, 1.6vmin, 24px));
   top: calc(env(safe-area-inset-top) + clamp(48px, 6.1vmin, 78px));
+  box-sizing: border-box;
+  max-width: calc(
+    100% - 2 * clamp(8px, 1.6vmin, 24px) - env(safe-area-inset-left) -
+      env(safe-area-inset-right)
+  );
+  flex-wrap: wrap;
   gap: 0.85em;
   padding: 3px 0.95em 3px 3px;
   border-radius: 1.18em;
@@ -296,14 +304,15 @@ svg {
 @media (max-width: 540px) {
   #room {
     bottom: auto;
-    top: calc(91px + env(safe-area-inset-top));
+    top: calc(108px + env(safe-area-inset-top));
     right: calc(9px + env(safe-area-inset-right));
     font-size: 10px;
     padding: 0.92em 0.7em;
   }
   #progress {
     top: calc(49px + env(safe-area-inset-top));
-    gap: 0.55em;
+    gap: 0.4em;
+    padding: 3px 0.7em 3px 3px;
   }
 }
 #battery {
@@ -320,7 +329,26 @@ svg {
   }
 }
 
-#result {
+@media (max-width: 720px), (max-height: 540px) {
+  #stick,
+  #actions {
+    bottom: calc(clamp(46px, 8vh, 74px) + env(safe-area-inset-bottom));
+  }
+}
+
+#hud.starting > :not(dialog) {
+  display: none;
+}
+#hud dialog {
+  max-height: calc(
+    100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+  );
+  max-width: calc(
+    100% - 28px - env(safe-area-inset-left) - env(safe-area-inset-right)
+  );
+  box-sizing: border-box;
+  overflow-y: auto;
+  touch-action: pan-y;
   pointer-events: auto;
   background: rgba(22, 19, 16, 0.92);
   color: #efe7da;
@@ -330,11 +358,11 @@ svg {
   text-align: center;
   font-size: clamp(12px, 1.55vmin, 16px);
 }
-#result::backdrop {
+#hud dialog::backdrop {
   background: #120e0980;
   backdrop-filter: blur(5px);
 }
-#result h2 {
+#hud dialog h2 {
   margin: 0 0 1em;
   font-size: 1.25em;
 }
@@ -343,15 +371,98 @@ svg {
   gap: 0.65em;
   justify-content: center;
 }
-#result button {
+#hud dialog button {
   padding: 0 1em;
   min-height: 40px;
   background: #d8a86224;
 }
-#result #restart {
+#hud #play,
+#hud #restart {
   background: #d8a862;
   color: #1a1612;
 }
 #result button[hidden] {
   display: none;
+}
+
+#hud dialog:not(#result) {
+  width: 25em;
+  font-size: clamp(13px, 1.6vmin, 16px);
+  background: linear-gradient(150deg, #382c20ed, #161310f5 65%);
+  box-shadow:
+    0 18px 60px #100b0766,
+    inset 0 1px #ffe6bd1f;
+}
+#hud dialog:not(#result) button {
+  width: 100%;
+  min-height: 44px;
+}
+#hud dialog button:active {
+  transform: scale(0.98);
+}
+#hud dialog :focus-visible {
+  outline: 2px solid #e3bb82;
+  outline-offset: 2px;
+}
+#menu .mark {
+  width: clamp(44px, 9vmin, 80px);
+  color: #e5b775;
+}
+#menu h1 {
+  margin: 0.14em 0 0;
+  font-size: 2.65em;
+  line-height: 1.1;
+  letter-spacing: -0.045em;
+}
+#menu p,
+#help p {
+  margin: 0.55em 0 1.5em;
+  color: #dacbb6;
+  font-weight: 500;
+  line-height: 1.5;
+}
+#menu button + button {
+  margin-top: 0.56em;
+}
+#hud #play {
+  background: linear-gradient(115deg, #f1d3a4, #d8a862 72%);
+  font-weight: 750;
+}
+#settings label {
+  justify-content: space-between;
+}
+#settings label span,
+#help dt {
+  color: #e5b775;
+  font-variant-numeric: tabular-nums;
+}
+#settings input {
+  width: 100%;
+  height: 32px;
+  margin: 0.3em 0 1.1em;
+  touch-action: none;
+  accent-color: #d8a862;
+  cursor: pointer;
+}
+#help dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.7em 1em;
+  margin: 0 0 1.5em;
+  text-align: left;
+}
+#help dd {
+  margin: 0;
+  font-weight: 500;
+}
+@media (max-height: 410px) {
+  #menu .mark {
+    display: none;
+  }
+  #menu h1 {
+    font-size: 2em;
+  }
+  #menu p {
+    margin-bottom: 0.8em;
+  }
 }

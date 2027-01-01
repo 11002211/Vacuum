@@ -73,7 +73,12 @@ function impulse(ctx: AudioContext) {
   return buffer
 }
 
-function createMixer(ctx: AudioContext) {
+function clampVolume(value: number) {
+  return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0
+}
+
+function createMixer(ctx: AudioContext, initialVolume: number, muted: boolean) {
+  let volume = initialVolume
   const nodes = new Set<AudioNode>()
   function keep<T extends AudioNode>(node: T) {
     nodes.add(node)
@@ -106,7 +111,7 @@ function createMixer(ctx: AudioContext) {
     targets.set(param, value)
     param.setTargetAtTime(value, ctx.currentTime, tau)
   }
-  const master = gain(ctx.destination)
+  const master = gain(ctx.destination, muted ? 0 : 0.78 * volume)
   const limiter = keep(
     new DynamicsCompressorNode(ctx, {
       threshold: -12,
@@ -323,8 +328,13 @@ function createMixer(ctx: AudioContext) {
     shot,
     tick,
     drop,
-    mute(muted: boolean) {
-      target(master.gain, muted ? 0 : 0.78, 0.018)
+    setVolume(value: number) {
+      volume = clampVolume(value)
+      if (!muted) target(master.gain, 0.78 * volume, 0.018)
+    },
+    mute(next: boolean) {
+      muted = next
+      target(master.gain, muted ? 0 : 0.78 * volume, 0.018)
       if (muted)
         for (const voice of voices.keys()) voice.stop(ctx.currentTime + 0.055)
     },
@@ -340,6 +350,7 @@ function createMixer(ctx: AudioContext) {
 }
 
 export function createAudio() {
+  let volume = 1
   let ctx: AudioContext | undefined,
     mixer: ReturnType<typeof createMixer> | undefined
   let muted = false,
@@ -363,8 +374,7 @@ export function createAudio() {
             .webkitAudioContext
         if (!Context) return
         ctx = new Context()
-        mixer = createMixer(ctx)
-        mixer.mute(muted)
+        mixer = createMixer(ctx, volume, muted)
       }
       if (ctx.state !== 'running') void ctx.resume().catch(() => {})
     } catch {
@@ -441,6 +451,13 @@ export function createAudio() {
     },
     unlock,
     update,
+    setVolume(value: number) {
+      volume = clampVolume(value)
+      mixer?.setVolume(volume)
+    },
+    previewVolume() {
+      if (!muted && ctx?.state === 'running') mixer?.tick(1250)
+    },
     toggleMute() {
       muted = !muted
       mixer?.mute(muted)
