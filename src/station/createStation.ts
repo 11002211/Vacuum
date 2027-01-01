@@ -231,8 +231,11 @@ export function createStation(
     get docked() {
       return docked()
     },
+    get depleted() {
+      return battery <= 0 && !docked()
+    },
     get speedScale() {
-      return battery > 0 ? 1 : 0.35
+      return battery > 0 ? 1 : 0
     },
     startReturn() {
       state = 'Dönüyor'
@@ -265,7 +268,7 @@ export function createStation(
       } else {
         battery = Math.max(
           0,
-          battery - ((moving ? 0.8 : 0.1) + (wet ? 0.4 : 0)) * dt,
+          battery - ((moving ? 0.22 : 0.02) + (wet ? 0.12 : 0)) * dt,
         )
         if (moving) dust = Math.min(100, dust + 1.2 * dt)
         if (wet) dirtyWater = Math.min(100, dirtyWater + 1.4 * dt)

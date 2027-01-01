@@ -181,9 +181,28 @@ export const spawnPoint = {
   z: living.minZ + 0.47,
   yaw: -0.65,
 }
+const { desk, chair, vanity } = furniture
+export const overheadZones: Aabb2D[] = [sofa, table, desk, chair, vanity]
+function legs(r: Rect, dx: number, dz: number, size: number) {
+  return [-dx, dx].flatMap((x) =>
+    [-dz, dz].map((z) => footprint(r.x + x, r.z + z, size, size)),
+  )
+}
+// The shoe shelf under the bench leaves only 81 mm of clearance.
 export const colliders: Aabb2D[] = [
   ...wallSegments.filter((w) => w.base === 0),
-  ...Object.values(furniture),
+  ...Object.values(furniture).filter((r) => !overheadZones.includes(r)),
+  ...legs(sofa, 1.09, 0.34, 0.08),
+  ...legs(table, 0.56, 0.24, 0.07),
+  ...legs(chair, 0.19, 0.19, 0.06),
+  ...[-1, 1].map((side) =>
+    footprint(
+      desk.x,
+      desk.z + side * (desk.d / 2 - 0.08),
+      desk.w - 0.07,
+      0.063,
+    ),
+  ),
 ]
 
 export const cameraWallColliders: Aabb2D[] = [
@@ -195,10 +214,10 @@ export const cameraWallColliders: Aabb2D[] = [
   // Include the brass sconce projection in its host wall.
   rect(minX, minX + 0.18, sconcePosition.z - 0.08, sconcePosition.z + 0.08),
 ]
-export const dropOffZone = {
+export const dropOffZone = { x: 1.35, z: 1, radius: 0.3 }
+export const dockApproach = {
   x: stationReservedSlot.x,
   z: stationReservedSlot.minZ - 0.32,
-  radius: 0.3,
 }
 export const obstacleSpawns = [
   { id: 1, kind: 'remote', x: -2.48, z: 1.33, yaw: 0.56 },

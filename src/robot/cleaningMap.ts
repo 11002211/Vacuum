@@ -5,25 +5,35 @@ import { Material } from '@babylonjs/core/Materials/material'
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture'
 import { Texture } from '@babylonjs/core/Materials/Textures/texture'
 import { Color3 } from '@babylonjs/core/Maths/math.color'
-import {
-  houseBounds as bounds,
-  colliders,
-  dropOffZone as zone,
-  rugFootprints,
-  spawnPoint,
-} from '../houses/houseLayout'
+import { houseBounds as bounds } from '../houses/houseLayout'
+import { createCleaningGrid, columns, rows, cell } from './cleaningGrid'
 
-const columns = 128,
-  rows = 96,
-  pixels = 4,
-  cell = bounds.w / columns
-const col = (x: number) => Math.floor((x - bounds.minX) / cell)
-// CreateGround puts V=1 at maxZ; invertY uploads canvas row zero there.
-const row = (z: number) => Math.floor((bounds.maxZ - z) / cell)
-const worldX = (i: number) => bounds.minX + ((i % columns) + 0.5) * cell
-const worldZ = (i: number) =>
-  bounds.maxZ - (Math.floor(i / columns) + 0.5) * cell
-const lifetime = 18
+const pixels = 8,
+  width = columns * pixels,
+  height = rows * pixels,
+  scale = pixels / cell
+function layer() {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  return canvas.getContext('2d')!
+}
+function blob(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  color: string,
+  core = 0.2,
+) {
+  const gradient = ctx.createRadialGradient(x, y, 0, x, y, r)
+  gradient.addColorStop(core, color)
+  gradient.addColorStop(1, 'transparent')
+  ctx.fillStyle = gradient
+  ctx.beginPath()
+  ctx.arc(x, y, r, 0, Math.PI * 2)
+  ctx.fill()
+}
 
 export function createCleaningMap(scene: Scene, radius: number) {
   const texture = new DynamicTexture(
@@ -35,7 +45,7 @@ export function createCleaningMap(scene: Scene, radius: number) {
   )
   texture.hasAlpha = true
   texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE
-  const ctx = texture.getContext()
+  const ctx = texture.getContext() as CanvasRenderingContext2D
   const material = new StandardMaterial('floor traces', scene)
   material.diffuseTexture = texture
   material.useAlphaFromDiffuseTexture = true
@@ -53,132 +63,101 @@ export function createCleaningMap(scene: Scene, radius: number) {
   floor.position.y = 0.006
   floor.isPickable = false
   floor.receiveShadows = false
-  const size = rows * columns
-  const walkable = new Uint8Array(size),
-    reachable = new Uint8Array(size)
-  const allowed = new Uint8Array(size),
-    dust = new Uint8Array(size)
-  const wetUntil = new Float32Array(size)
-  const wet = new Set<number>(),
-    dirty = new Set<number>()
-  let total = 0,
-    cleared = 0,
+  const grid = createCleaningGrid(radius)
+  const dirt = layer(),
+    trail = layer()
+  const colors = { mud: '#69442782', water: '#5087a05c', spill: '#a75916a3' }
+  const u = (i: number) => ((i % columns) + 0.5) * pixels
+  const v = (i: number) => (Math.floor(i / columns) + 0.5) * pixels
+  grid.dirt.forEach((kind, i) => {
+    if (!kind) return
+    const stain = grid.stains[i]
+    const color = stain ? colors[stain] : '#88796696'
+    blob(dirt, u(i), v(i), stain ? 5 : 2.5, color)
+    for (let n = 0; n < 5; n++) {
+      const angle = Math.random() * Math.PI * 2
+      const offset = Math.random() * (stain ? 4 : 2.5)
+      blob(
+        dirt,
+        u(i) + Math.cos(angle) * offset,
+        v(i) + Math.sin(angle) * offset,
+        stain ? 1.5 + Math.random() * 1.8 : 0.7 + Math.random() * 0.7,
+        stain ? color : n % 2 ? '#695338ba' : '#b7a78ed9',
+      )
+    }
+  })
+  dirt.globalCompositeOperation = 'destination-out'
+  let changed = true,
     clock = 0,
     nextUpload = 0
-  for (let i = 0; i < size; i++) {
-    const x = worldX(i),
-      z = worldZ(i)
-    if (
-      colliders.some(
-        (b) =>
-          Math.hypot(
-            Math.max(b.minX - x, 0, x - b.maxX),
-            Math.max(b.minZ - z, 0, z - b.maxZ),
-          ) < radius,
-      )
-    )
-      continue
-    walkable[i] = 1
+  function erase(i: number, kind: number) {
+    blob(dirt, u(i), v(i), kind === 2 ? 9 : 5, 'black', 0.83)
+    changed = true
   }
-  // Flood through rugs and the delivery area but never paint them.
-  const queue = [row(spawnPoint.z) * columns + col(spawnPoint.x)]
-  reachable[queue[0]] = 1
-  for (const i of queue) {
-    for (const j of [i - 1, i + 1, i - columns, i + columns]) {
-      if (walkable[j] && !reachable[j]) {
-        reachable[j] = 1
-        queue.push(j)
-      }
-    }
-    const x = worldX(i),
-      z = worldZ(i)
+  // Rebuild only the fading trail layer at upload time. Stamp each disc
+  // independently, including while pivoting in place.
+  const marks: { x: number; y: number; time: number; side: number }[] = []
+  const last = [-1, -1]
+  function stamp(side: number, x: number, z: number) {
+    if (!grid.canPaint(x, z)) return
+    const px = (x - bounds.minX) * scale,
+      py = (bounds.maxZ - z) * scale
+    const prev = marks[last[side]]
     if (
-      Math.hypot(x - zone.x, z - zone.z) < zone.radius + cell * 0.71 ||
-      rugFootprints.some(
-        (b) =>
-          x > b.minX - cell / 2 &&
-          x < b.maxX + cell / 2 &&
-          z > b.minZ - cell / 2 &&
-          z < b.maxZ + cell / 2,
-      )
+      prev &&
+      clock - prev.time < 0.35 &&
+      Math.hypot(px - prev.x, py - prev.y) < 3
     )
-      continue
-    allowed[i] = 1
-    if (Math.random() < 0.34) {
-      dust[i] = 1
-      total++
-      const u = (i % columns) * pixels,
-        v = Math.floor(i / columns) * pixels
-      ctx.fillStyle = 'rgba(75,44,17,.54)'
-      ctx.fillRect(
-        u + Math.floor(Math.random() * 3),
-        v + Math.floor(Math.random() * 3),
-        1.35,
-        1.2,
-      )
-      ctx.fillStyle = 'rgba(162,112,55,.54)'
-      ctx.fillRect(u + 2, v + 3, 1, 1)
-    }
+      return
+    last[side] = marks.length
+    marks.push({ x: px, y: py, time: clock, side })
   }
-  texture.update(true)
   return {
     get percent() {
-      return total === 0 || cleared === total
-        ? 100
-        : Math.floor((100 * cleared) / total)
+      return grid.percent
+    },
+    get complete() {
+      return grid.complete
     },
     update(dt: number, x: number, z: number, yaw: number, mopping: boolean) {
       clock += dt
-      const cx = col(x),
-        cy = row(z),
-        sin = Math.sin(yaw),
-        cos = Math.cos(yaw)
-      for (let j = Math.max(0, cy - 3); j <= Math.min(rows - 1, cy + 3); j++) {
-        for (
-          let k = Math.max(0, cx - 3);
-          k <= Math.min(columns - 1, cx + 3);
-          k++
-        ) {
-          const i = j * columns + k
-          if (!allowed[i]) continue
-          const dx = worldX(i) - x,
-            dz = worldZ(i) - z
-          if (dx * dx + dz * dz > radius * radius) continue
-          if (dust[i]) {
-            dust[i] = 0
-            cleared++
-            dirty.add(i)
-          }
-          if (
-            mopping &&
-            Math.hypot(
-              Math.abs(dx * cos - dz * sin) - 0.069,
-              dx * sin + dz * cos + 0.076,
-            ) < 0.079
-          ) {
-            wetUntil[i] = clock + lifetime
-            wet.add(i)
-          }
+      grid.sweep(x, z, mopping, erase)
+      if (mopping) {
+        const sin = Math.sin(yaw),
+          cos = Math.cos(yaw)
+        for (let side = 0; side < 2; side++) {
+          const offset = side ? 0.069 : -0.069
+          stamp(
+            side,
+            x - 0.076 * sin + offset * cos,
+            z - 0.076 * cos - offset * sin,
+          )
         }
       }
-      if (clock < nextUpload || (!dirty.size && !wet.size)) return
+      if (clock < nextUpload || (!changed && !marks.length)) return
       nextUpload = clock + 0.09
-      for (const i of wet) dirty.add(i)
-      for (const i of dirty) {
-        const u = (i % columns) * pixels,
-          v = Math.floor(i / columns) * pixels
-        ctx.clearRect(u, v, pixels, pixels)
-        const remaining = (wetUntil[i] - clock) / lifetime
-        if (remaining <= 0) {
-          wet.delete(i)
-          continue
-        }
-        ctx.globalAlpha = Math.min(0.22, 0.22 * remaining)
-        ctx.fillStyle = '#669cb1'
-        ctx.fillRect(u, v, pixels, pixels)
-        ctx.globalAlpha = 1
+      trail.clearRect(0, 0, width, height)
+      let count = 0
+      last.fill(-1)
+      for (const mark of marks) {
+        const fade = 1 - (clock - mark.time) / 18
+        if (fade <= 0) continue
+        marks[count] = mark
+        last[mark.side] = count++
+        trail.globalAlpha = fade
+        trail.beginPath()
+        trail.arc(mark.x, mark.y, 0.063 * scale, 0, Math.PI * 2)
+        trail.fillStyle = '#669cb1'
+        trail.fill()
       }
-      dirty.clear()
+      marks.length = count
+      ctx.globalCompositeOperation = 'copy'
+      ctx.drawImage(dirt.canvas, 0, 0)
+      ctx.globalCompositeOperation = 'source-over'
+      ctx.globalAlpha = 0.21
+      ctx.drawImage(trail.canvas, 0, 0)
+      ctx.globalAlpha = 1
+      changed = false
       texture.update(true)
     },
     dispose() {

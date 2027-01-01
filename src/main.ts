@@ -69,12 +69,19 @@ function start() {
   scene.executeWhenReady(() => {
     document.querySelector('output')!.hidden = true
   })
+  let resumeSound = false
   app.run((dt, fps) => {
+    if (hud.paused) {
+      if (!audio.muted) resumeSound = audio.toggleMute()
+      return
+    }
+    if (resumeSound) resumeSound = audio.toggleMute()
     const { moveX, moveY } = hud.read(fps)
     const motion = controller.update(dt, moveX, moveY, arm.braking)
     arm.update(dt)
-    const effectiveWet = wet && !station.docked
+    const effectiveWet = wet && !station.docked && !station.depleted
     station.update(dt, Math.abs(motion.speed) > 0.03, effectiveWet)
+    if (station.depleted) controller.update(0, 0, 0, true)
     robot.update(dt, motion.speed, motion.turn, effectiveWet, arm.hatch)
     const { x, z } = robot.root.position
     cleaning.update(dt, x, z, robot.root.rotation.y, effectiveWet)
@@ -98,6 +105,7 @@ function start() {
       arm.delivered,
       arm.active && station.state === 'Boşta',
       station,
+      cleaning.complete,
     )
     weather.update(dt)
   })

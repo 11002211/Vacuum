@@ -18,6 +18,10 @@ export function createHud(
   const hud = document.createElement('div')
   hud.id = 'hud'
   hud.innerHTML = `
+ <dialog id="result" aria-labelledby="outcome">
+   <h2 id="outcome"></h2>
+   <div><button id="restart"></button><button id="continue">Devam Et</button></div>
+ </dialog>
  <div id="progress"><button id="camera">Takip</button><span id="clean"></span><span id="count"></span><span id="battery"></span></div>
  <div id="actions"><button id="arm"><svg viewBox="0 0 24 24"><path d="M4 21h9M8 21l-3-9 8-7 6 6m-4 5 1-5h6l1 5M6 12h1"/></svg>Kol</button><button id="mop" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 2Q5 11 5 15a7 7 0 0 0 14 0Q19 11 12 2ZM9 15q0 3 3 3"/></svg>Paspas</button><button id="dock" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 11 12 3l10 8M5 9v12h14V9M9 21v-7h6v7"/></svg>İstasyon</button></div>
  <span id="room" aria-live="polite"></span>
@@ -157,7 +161,19 @@ export function createHud(
         if (active === e.pointerId) release()
       }
   const keys = new Set<string>()
+  const result = hud.querySelector<HTMLDialogElement>('#result')!
+  const restart = result.querySelector<HTMLButtonElement>('#restart')!
+  const resume = result.querySelector<HTMLButtonElement>('#continue')!
+  const outcome = result.querySelector('#outcome')!
+  let acknowledged = false
+  restart.onclick = () => location.reload()
+  resume.onclick = () => {
+    acknowledged = true
+    result.close()
+  }
+  result.oncancel = (e) => e.preventDefault()
   function key(e: KeyboardEvent) {
+    if (result.open) return
     if (shortcuts[e.code] && !e.metaKey && !e.ctrlKey && !e.altKey) {
       if (e.type === 'keydown' && !e.repeat) shortcuts[e.code]()
       return
@@ -187,13 +203,27 @@ export function createHud(
   let last = 0
   const input = { moveX: 0, moveY: 0 }
   return {
+    get paused() {
+      return result.open
+    },
     setStatus(
       name: string,
       percent: number,
       count: number,
       active: boolean,
       station: Station,
+      complete: boolean,
     ) {
+      if (!result.open && (station.depleted || (complete && !acknowledged))) {
+        keys.clear()
+        release()
+        outcome.textContent = station.depleted
+          ? 'Şarj Bitti — Görev Başarısız'
+          : 'Ev Tertemiz — %100'
+        restart.textContent = station.depleted ? 'Tekrar Dene' : 'Tekrar Oyna'
+        resume.hidden = station.depleted
+        result.showModal()
+      }
       const busy = station.state !== 'Boşta'
       const status = busy
         ? station.state

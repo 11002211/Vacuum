@@ -5,7 +5,7 @@ import type { Station } from '../station/createStation'
 import {
   cameraWallColliders,
   doorways,
-  dropOffZone,
+  dockApproach,
   zones,
   type Aabb2D,
 } from '../houses/houseLayout'
@@ -100,7 +100,12 @@ function clearance(
 type Point = { x: number; z: number }
 
 // A swept circle hits either a face of the expanded rectangle or a rounded corner.
-function planReturn(start: Point, r: number, boxes: Aabb2D[], bounds: Aabb2D) {
+export function planReturn(
+  start: Point,
+  r: number,
+  boxes: Aabb2D[],
+  bounds: Aabb2D,
+) {
   const margin = r - 1e-7
   const shapes = boxes.map((b) => ({
     horizontal: { ...b, minX: b.minX - margin, maxX: b.maxX + margin },
@@ -113,7 +118,19 @@ function planReturn(start: Point, r: number, boxes: Aabb2D[], bounds: Aabb2D) {
     const dx = b.x - a.x,
       dz = b.z - a.z,
       len2 = dx * dx + dz * dz
+    const minX = Math.min(a.x, b.x),
+      maxX = Math.max(a.x, b.x)
+    const minZ = Math.min(a.z, b.z),
+      maxZ = Math.max(a.z, b.z)
     for (const shape of shapes) {
+      // Skip distant furniture before testing individual leg faces and corners.
+      if (
+        shape.horizontal.maxX < minX ||
+        shape.horizontal.minX > maxX ||
+        shape.vertical.maxZ < minZ ||
+        shape.vertical.minZ > maxZ
+      )
+        continue
       if (
         segmentHit(a.x, a.z, b.x, b.z, shape.horizontal) !== Infinity ||
         segmentHit(a.x, a.z, b.x, b.z, shape.vertical) !== Infinity
@@ -139,9 +156,9 @@ function planReturn(start: Point, r: number, boxes: Aabb2D[], bounds: Aabb2D) {
         { x: door.x, z: door.z + Math.sign(door.z) * 0.35 },
         { x: door.x, z: zones.spine.z },
       )
-    stops.push({ x: dropOffZone.x, z: zones.spine.z })
+    stops.push({ x: dockApproach.x, z: zones.spine.z })
   }
-  stops.push(dropOffZone)
+  stops.push(dockApproach)
   const path: Point[] = []
   let from = start
   for (const goal of stops) {
@@ -167,12 +184,13 @@ function planReturn(start: Point, r: number, boxes: Aabb2D[], bounds: Aabb2D) {
         previous = nodes.map(() => -1)
       distance[0] = 0
       const visited = new Set<number>()
-      while (!visited.has(1)) {
+      while (true) {
         let i = -1
         for (let j = 0; j < nodes.length; j++)
           if (!visited.has(j) && distance[j] < (i < 0 ? Infinity : distance[i]))
             i = j
         if (i < 0) return []
+        if (i === 1) break
         visited.add(i)
         const a = nodes[i]
         nodes.forEach((b, j) => {
@@ -337,10 +355,10 @@ export function createController(
   }
   return {
     dock() {
-      if (route.length) return
+      if (station.depleted || route.length) return
       if (station.docked) {
         station.undock()
-        route = [dropOffZone]
+        route = [dockApproach]
       } else {
         route = planReturn(p, robot.radius, colliders, houseBounds)
         if (!route.length) return
@@ -355,6 +373,12 @@ export function createController(
     },
     update(seconds: number, moveX: number, moveY: number, braking: boolean) {
       dt = clamp(seconds, 0, 0.05)
+      if (station.depleted) {
+        route.length = 0
+        if (station.state === 'Dönüyor') station.undock()
+        speed = turn = motion.speed = motion.turn = 0
+        return motion
+      }
       if (!dt) return motion
       if ((moveX || moveY) && (route.length || station.docked)) {
         route = []

@@ -3,7 +3,11 @@ import { Quaternion, Vector3 as V } from '@babylonjs/core/Maths/math.vector'
 import type { Materials } from '../core/textures'
 import type { RegisterCaster } from '../core/engine'
 import { forms } from '../core/forms'
-import { colliders, dropOffZone as zone } from '../houses/houseLayout'
+import {
+  colliders,
+  overheadZones,
+  dropOffZone as zone,
+} from '../houses/houseLayout'
 import type { RobotHandle } from '../robot/createRobot'
 import { segmentHit } from '../robot/controller'
 import type { Obstacles } from './obstacles'
@@ -167,6 +171,13 @@ export function createArm(
     twist = 0
   bay.setEnabled(false)
   function nearest() {
+    // Suppress both the target ring and deployment under overhead furniture.
+    if (
+      overheadZones.some(
+        (b) => p.x >= b.minX && p.x <= b.maxX && p.z >= b.minZ && p.z <= b.maxZ,
+      )
+    )
+      return
     let best: Item | undefined,
       limit = 0.75
     for (const item of objects.items) {
@@ -204,9 +215,9 @@ export function createArm(
     ) {
       slotYaw = (count * Math.PI) / 4
       slot.set(
-        zone.x + Math.sin(slotYaw) * 0.238,
+        zone.x + Math.sin(slotYaw) * 0.18,
         0,
-        zone.z + Math.cos(slotYaw) * 0.238,
+        zone.z + Math.cos(slotYaw) * 0.18,
       )
       enter('placing')
     }
