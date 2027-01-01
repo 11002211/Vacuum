@@ -1,0 +1,134 @@
+html,
+body,
+canvas,
+#hud {
+  margin: 0;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  overscroll-behavior: none;
+}
+body {
+  background: #182523;
+  color: white;
+  font:
+    600 13px system-ui,
+    sans-serif;
+}
+canvas {
+  display: block;
+  outline: none;
+}
+output {
+  pointer-events: none;
+  position: fixed;
+  inset: 40% 10% auto;
+  text-align: center;
+}
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+.bar,
+#stick {
+  position: absolute;
+  background: #102422d9;
+  border: 1px solid #ffffff40;
+  box-shadow: 0 6px 22px #10201f33;
+  backdrop-filter: blur(12px);
+}
+.bar,
+[role='group'],
+button,
+#stick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.bar {
+  top: calc(14px + env(safe-area-inset-top));
+  right: calc(14px + env(safe-area-inset-right));
+  padding: 5px;
+  border-radius: 18px;
+  font-size: clamp(10px, 3vw, 13px);
+}
+button,
+#stick {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+button {
+  height: 36px;
+  border: 0;
+  border-radius: 13px;
+  padding: 0 clamp(5px, 2vw, 14px);
+  font: inherit;
+  color: inherit;
+  background: none;
+}
+button[aria-pressed='true'] {
+  color: #0a3028;
+  background: #8ff4ce;
+}
+button:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+#fps {
+  color: #a6ffda;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  width: 5.6em;
+  border-inline: 1px solid #ffffff30;
+  margin-left: 4px;
+}
+svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#screen {
+  gap: 6px;
+}
+#screen svg {
+  width: 1.15em;
+}
+#stick {
+  left: calc(24px + env(safe-area-inset-left));
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  width: clamp(108px, 26vmin, 154px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #11262382;
+}
+#stick svg {
+  position: absolute;
+  width: 100%;
+  opacity: 0.85;
+}
+#stick div {
+  width: 38%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 24%, #f3fff9, #8ff4ce 80%);
+  box-shadow:
+    0 4px 12px #0004,
+    0 0 0 7px #bdffde30;
+}
+@media (max-width: 360px) {
+  #screen span {
+    position: absolute;
+    clip-path: inset(100%);
+  }
+  #screen {
+    width: 36px;
+  }
+}
