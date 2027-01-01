@@ -6,10 +6,13 @@ export function createHud(
   initial: QualityPreset,
   apply: (q: QualityPreset) => void,
   changeWeather: (w: Weather) => void,
+  actions: { arm(): void; mop(): boolean; camera(): boolean },
 ) {
   const hud = document.createElement('div')
   hud.id = 'hud'
   hud.innerHTML = `
+ <div id="progress"><button id="camera">Takip</button><span id="clean"></span><span id="count"></span></div>
+ <div id="actions"><button id="arm"><svg viewBox="0 0 24 24"><path d="M4 21h9M8 21l-3-9 8-7 6 6m-4 5 1-5h6l1 5M6 12h1"/></svg>Kol</button><button id="mop" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 2Q5 11 5 15a7 7 0 0 0 14 0Q19 11 12 2ZM9 15q0 3 3 3"/></svg>Paspas</button></div>
  <span id="room" aria-live="polite"></span>
  <div class="bar">
  <label class="weather">
@@ -29,6 +32,41 @@ export function createHud(
   document.body.append(hud)
   const events = new AbortController()
   const opts = { signal: events.signal }
+  const camera = hud.querySelector<HTMLButtonElement>('#camera')!
+  const arm = hud.querySelector<HTMLButtonElement>('#arm')!
+  const mop = hud.querySelector<HTMLButtonElement>('#mop')!
+  const cleaned = hud.querySelector('#clean')!,
+    delivered = hud.querySelector('#count')!
+  function isolate(button: HTMLButtonElement, action: () => void) {
+    let pointer: number | undefined
+    button.onpointerdown = (e) => {
+      e.stopPropagation()
+      if (pointer !== undefined || e.button !== 0) return
+      pointer = e.pointerId
+      button.setPointerCapture(pointer)
+      action()
+    }
+    button.onpointerup =
+      button.onlostpointercapture =
+      button.onpointercancel =
+        (e) => {
+          e.stopPropagation()
+          if (pointer === e.pointerId) pointer = undefined
+        }
+    button.onclick = (e) => {
+      if (e.detail === 0) action()
+    }
+  }
+  const shortcuts: Record<string, () => void> = {
+    KeyC: () => {
+      camera.textContent = actions.camera() ? 'Takip' : 'Genel'
+    },
+    KeyE: actions.arm,
+    KeyM: () => mop.setAttribute('aria-pressed', String(actions.mop())),
+  }
+  isolate(camera, shortcuts.KeyC)
+  isolate(arm, shortcuts.KeyE)
+  isolate(mop, shortcuts.KeyM)
   const room = hud.querySelector('#room')!
   const fps = hud.querySelector('#fps')!
   const screen = hud.querySelector<HTMLButtonElement>('#screen')!
@@ -105,6 +143,10 @@ export function createHud(
       }
   const keys = new Set<string>()
   function key(e: KeyboardEvent) {
+    if (shortcuts[e.code] && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (e.type === 'keydown' && !e.repeat) shortcuts[e.code]()
+      return
+    }
     if (
       e.target instanceof HTMLSelectElement &&
       e.code.startsWith('Arrow') &&
@@ -130,7 +172,12 @@ export function createHud(
   let last = 0
   const input = { moveX: 0, moveY: 0 }
   return {
-    setRoom(name: string) {
+    setStatus(name: string, percent: number, count: number, active: boolean) {
+      const text = '%' + percent + ' Temiz',
+        items = count + '/8 Eşya'
+      if (cleaned.textContent !== text) cleaned.textContent = text
+      if (delivered.textContent !== items) delivered.textContent = items
+      arm.classList.toggle('ready', active)
       if (room.textContent !== name) room.textContent = name
     },
     read(value: number) {

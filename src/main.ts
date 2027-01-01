@@ -1,3 +1,6 @@
+import { createObstacles } from './arm/obstacles'
+import { createArm } from './arm/createArm'
+import { createCleaningMap } from './robot/cleaningMap'
 import { createEngine } from './core/engine'
 import { createMaterialLibrary } from './core/textures'
 import { createModernHouse } from './houses/modernHouse'
@@ -28,21 +31,40 @@ function start() {
     weather.apply(q)
   }
   applyQuality(app.quality)
-  const hud = createHud(app.quality, applyQuality, app.lighting.select)
+  const objects = createObstacles(scene, materials, registerShadowCaster)
+  const arm = createArm(robot, materials, registerShadowCaster, objects)
+  const cleaning = createCleaningMap(scene, robot.radius)
+  let wet = false
+  const hud = createHud(app.quality, applyQuality, app.lighting.select, {
+    camera: controller.toggleCamera,
+    arm: arm.trigger,
+    mop: () => (wet = !wet),
+  })
   scene.executeWhenReady(() => {
     document.querySelector('output')!.hidden = true
   })
   app.run((dt, fps) => {
     const { moveX, moveY } = hud.read(fps)
-    controller.update(dt, moveX, moveY)
+    const motion = controller.update(dt, moveX, moveY, arm.braking)
+    arm.update(dt)
+    robot.update(dt, motion.speed, motion.turn, wet, arm.hatch)
     const { x, z } = robot.root.position
-    hud.setRoom(room.getCurrentRoomName(x, z))
+    cleaning.update(dt, x, z, robot.root.rotation.y, wet)
+    hud.setStatus(
+      room.getCurrentRoomName(x, z),
+      cleaning.percent,
+      arm.delivered,
+      arm.active,
+    )
     weather.update(dt)
   })
   window.addEventListener(
     'beforeunload',
     () => {
       hud.dispose()
+      cleaning.dispose()
+      objects.dispose()
+      arm.dispose()
       weather.dispose()
       controller.dispose()
       robot.dispose()
