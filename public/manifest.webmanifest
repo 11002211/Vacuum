@@ -1,0 +1,10 @@
+{
+  "name": "Vacuum",
+  "short_name": "Vacuum",
+  "lang": "tr",
+  "display": "fullscreen",
+  "orientation": "any",
+  "start_url": "./",
+  "theme_color": "#182523",
+  "background_color": "#182523"
+}
