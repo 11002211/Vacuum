@@ -296,7 +296,7 @@ export function createRobot(
         Math.abs(linearSpeed) * 2 + Math.abs(angularSpeed) * 0.3,
       )
       const blend = 1 - Math.exp(-9 * dt)
-      hinge.rotation.z = -hatch * 1.84
+      hinge.rotation.z = -hatch * 1.36
       turret.rotation.y += dt * (2 + activity * 6)
       brush.rotation.y += dt * (4 + activity * 17)
       roller.rotation.y += (linearSpeed * dt) / 0.011
