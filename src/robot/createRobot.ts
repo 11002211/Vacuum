@@ -135,9 +135,7 @@ export function createRobot(
       0.005,
     )
   }
-  tube('smoked crescent', m.sensor, arc(0.132, 1.14, 0.078), 0.008)
-  tube('status arc', m.status, arc(0.132, 0.47, 0.085), 0.0026)
-  tube('rim highlight', m.brass, arc(0.151, Math.PI, 0.077), 0.0013)
+  tube('status arc', m.status, arc(0.132, 0.47, 0.079), 0.0026)
 
   const armMountNode = new TransformNode('arm mount', scene)
   armMountNode.parent = root
@@ -215,18 +213,20 @@ export function createRobot(
   )
   const bristles = forms(brush, () => {})
   for (let i = 0; i < 3; i++) {
-    for (const spread of [-0.09, 0, 0.09]) {
-      const a = (i * 2 * Math.PI) / 3 + spread
-      bristles.tube(
-        'sweeper',
-        spread ? m.darkRubber : m.brass,
-        [
-          new V(0, 0.004, 0),
-          new V(Math.sin(a) * 0.044, 0, Math.cos(a) * 0.044),
-          new V(Math.sin(a + 0.19) * 0.082, -0.003, Math.cos(a + 0.19) * 0.082),
-        ],
-        0.003,
-      )
+    const base = (i * 2 * Math.PI) / 3
+    for (let j = -2; j <= 2; j++) {
+      const length = 0.068 - 0.006 * Math.abs(j)
+      const path = Array.from({ length: 7 }, (_, k) => {
+        const t = k / 6
+        const angle = base + j * (0.035 + 0.07 * t) - 0.32 * t * t
+        const r = length * t
+        return new V(
+          Math.sin(angle) * r,
+          0.004 - 0.0118 * t,
+          Math.cos(angle) * r,
+        )
+      })
+      bristles.tube('sweeper', m.darkRubber, path, 0.0011)
     }
   }
   const roller = lathe(
@@ -291,18 +291,7 @@ export function createRobot(
       ],
       32,
     )
-    for (let j = 0; j < 3; j++) {
-      const angle = (j * Math.PI * 2) / 3
-      rim.tube(
-        'pad stitch',
-        m.stripe,
-        [
-          new V(0, 0.001, 0),
-          new V(0.065 * Math.sin(angle), 0.004, 0.065 * Math.cos(angle)),
-        ],
-        0.002,
-      )
-    }
+    rim.tube('microfiber rim', m.bedding, arc(0.0655, Math.PI, 0.005), 0.0012)
     return pad
   })
   const idle = new Color3(1.5, 0.68, 0.12),
