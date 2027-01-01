@@ -1,3 +1,5 @@
+import { SpotLight } from '@babylonjs/core/Lights/spotLight'
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial'
 import { Color3 } from '@babylonjs/core/Maths/math.color'
 import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder'
 import type { Scene } from '@babylonjs/core/scene'
@@ -17,6 +19,7 @@ export interface RobotHandle {
     angularSpeed: number,
     mopping: boolean,
     hatch: number,
+    headlightIntensity: number,
   ): void
   dispose(): void
 }
@@ -93,6 +96,26 @@ export function createRobot(
 
   tube('bumper seam', m.darkRubber, arc(0.171, 1.45, 0.054), 0.0024)
   tube('optical visor', m.sensor, arc(0.165, 0.84, 0.044), 0.01)
+  const headlight = new SpotLight(
+    'headlight',
+    new V(0, 0.048, 0.168),
+    new V(0, -0.22, 1),
+    0.95,
+    2.2,
+    scene,
+  )
+  headlight.parent = root
+  headlight.range = 2.4
+  headlight.diffuse = Color3.FromHexString('#fff4dc')
+  headlight.intensity = 0.15
+  const led = new StandardMaterial('visor LED', scene)
+  led.disableLighting = true
+  forms(root, () => {}).tube(
+    'headlight slit',
+    led,
+    arc(0.174, 0.17, 0.052),
+    0.0011,
+  )
   for (const a of [-0.41, 0, 0.41]) {
     const x = Math.sin(a),
       z = Math.cos(a)
@@ -290,12 +313,17 @@ export function createRobot(
     root,
     armMountNode,
     radius: 0.175,
-    update(dt, linearSpeed, angularSpeed, mopping, hatch) {
+    update(dt, linearSpeed, angularSpeed, mopping, hatch, headlightIntensity) {
       const activity = Math.min(
         1,
         Math.abs(linearSpeed) * 2 + Math.abs(angularSpeed) * 0.3,
       )
       const blend = 1 - Math.exp(-9 * dt)
+      headlight.intensity += (headlightIntensity - headlight.intensity) * blend
+      headlight.diffuse.scaleToRef(
+        0.28 + headlight.intensity,
+        led.emissiveColor,
+      )
       hinge.rotation.z = -hatch * 1.36
       turret.rotation.y += dt * (2 + activity * 6)
       brush.rotation.y += dt * (4 + activity * 17)
@@ -312,7 +340,9 @@ export function createRobot(
       )
     },
     dispose() {
+      headlight.dispose()
       root.dispose()
+      led.dispose()
     },
   }
 }

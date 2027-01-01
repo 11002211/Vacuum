@@ -161,6 +161,7 @@ export function createEngine(canvas: HTMLCanvasElement, portal: Portal) {
       engine.stopRenderLoop()
       pipeline?.dispose()
       shadows?.dispose()
+      lighting.dispose()
       scene.dispose()
       engine.dispose()
     },

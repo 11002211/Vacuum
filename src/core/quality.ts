@@ -22,7 +22,7 @@ export const presets = {
     threshold: 0.98,
     weight: 0.12,
     layers: 4,
-    dust: 22,
+    dust: 12,
     rain: 1,
   },
   Yüksek: {
@@ -34,7 +34,7 @@ export const presets = {
     threshold: 0.96,
     weight: 0.15,
     layers: 8,
-    dust: 48,
+    dust: 20,
     rain: 2,
   },
   Ultra: {
@@ -46,7 +46,7 @@ export const presets = {
     threshold: 0.94,
     weight: 0.17,
     layers: 14,
-    dust: 85,
+    dust: 28,
     rain: 3,
   },
 }
