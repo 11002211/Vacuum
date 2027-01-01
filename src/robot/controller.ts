@@ -11,6 +11,20 @@ import {
 } from '../houses/houseLayout'
 import type { createModernHouse } from '../houses/modernHouse'
 
+export type CameraMode = 'Takip' | 'Serbest' | 'Genel' | 'POV'
+const nextMode: Record<CameraMode, CameraMode> = {
+  Takip: 'Serbest',
+  Serbest: 'Genel',
+  Genel: 'POV',
+  POV: 'Takip',
+}
+
+export function shapeInput(v: number) {
+  if (Math.abs(v) < 0.08) return 0
+  const t = Math.min(1, (Math.abs(v) - 0.08) / (1 - 0.08))
+  return Math.sign(v) * t * (0.35 + 0.65 * t)
+}
+
 const clamp = (v: number, min: number, max: number) =>
   Math.max(min, Math.min(max, v))
 export function resolveCircle(
@@ -242,7 +256,8 @@ export function createController(
   camera.panningSensibility = 0
   camera.inputs.removeByType('ArcRotateCameraKeyboardMoveInput')
   camera.attachControl(canvas, true)
-  let chase = true,
+  let mode: CameraMode = 'Takip'
+  let recenterTimer = 0,
     dt = 0,
     heading = yaw,
     offset = 0,
@@ -252,59 +267,94 @@ export function createController(
     look = 0.4,
     wideBeta = 0.74,
     previousBeta = wideBeta
-  function setMode(follow: boolean) {
-    chase = follow
-    camera.lowerRadiusLimit = follow ? 0.16 : 1.8
-    camera.upperRadiusLimit = follow ? 1.6 : 13
-    camera.lowerBetaLimit = 0.01
-    camera.upperBetaLimit = 1.28
-    camera.radius = follow ? 1.12 : 4.6
-    camera.beta = follow ? 1.05 : wideBeta
+  let freeBeta = 0.88
+  function setMode(next: CameraMode) {
+    mode = next
+    camera.inertialAlphaOffset =
+      camera.inertialBetaOffset =
+      camera.inertialRadiusOffset =
+        0
+    const settings = {
+      Takip: { radius: 1.12, beta: 1.05, minRadius: 0.16, maxRadius: 1.6, minBeta: 0.01, maxBeta: 1.28 },
+      Serbest: { radius: 1.8, beta: 0.88, minRadius: 0.65, maxRadius: 4.2, minBeta: 0.22, maxBeta: 1.32 },
+      Genel: { radius: 4.6, beta: wideBeta, minRadius: 1.8, maxRadius: 13, minBeta: 0.01, maxBeta: 1.28 },
+      POV: { radius: 0.2, beta: 1.5, minRadius: 0.2, maxRadius: 0.2, minBeta: 1.48, maxBeta: 1.54 },
+    }[mode]
+    camera.lowerRadiusLimit = settings.minRadius
+    camera.upperRadiusLimit = settings.maxRadius
+    camera.lowerBetaLimit = settings.minBeta
+    camera.upperBetaLimit = settings.maxBeta
+    camera.radius = settings.radius
+    camera.beta = settings.beta
+    if (mode === 'Serbest') freeBeta = settings.beta
     previousBeta = camera.beta
-    if (follow) {
-      offset = 0
+    if (mode === 'Takip' || mode === 'POV') {
+      offset = recenterTimer = 0
       heading = yaw
       lastAlpha = camera.alpha = -Math.PI / 2 - yaw
     }
   }
-  setMode(true)
+  setMode('Takip')
   // Resolve after Babylon processes drag/pinch, before it computes the view.
   camera.onAfterCheckInputsObservable.add(() => {
     const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight)
     const portrait = aspect < 1
-    if (!chase) {
-      const zoom = clamp((camera.radius - 5) / 8, 0, 1)
-      const wide = zoom * zoom * (3 - 2 * zoom)
-      wideBeta = clamp(wideBeta + camera.beta - previousBeta, 0.35, 1.28)
-      const beta = wideBeta * (1 - wide) + 0.38 * wide
-      camera.fov =
-        (portrait ? 1.13 : 1.02) * (1 - wide) +
-        2 * Math.atan(0.71 / Math.min(1, Math.max(0.28, aspect))) * wide
-      target.set(
-        p.x * (1 - wide),
-        Math.min(0.8, camera.radius * 0.23),
-        p.z * (1 - wide),
-      )
+    if (mode === 'POV') {
+      const fx = Math.sin(yaw),
+        fz = Math.cos(yaw)
+      const ahead = clearance(p.x, p.z, fx, fz, 0.36)
+      target.set(p.x + fx * ahead, p.y + 0.06, p.z + fz * ahead)
+      camera.radius = 0.2
+      camera.beta = 1.5
+      camera.alpha = -Math.PI / 2 - yaw
+      camera.fov = portrait ? 1.24 : 1.12
+      return
+    }
+    if (mode === 'Serbest' || mode === 'Genel') {
+      let beta: number
+      if (mode === 'Serbest') {
+        freeBeta = clamp(freeBeta + camera.beta - previousBeta, 0.22, 1.32)
+        beta = freeBeta
+        target.set(p.x, p.y + 0.1, p.z)
+        camera.fov = portrait ? 1.13 : 1.02
+      } else {
+        const zoom = clamp((camera.radius - 5) / 8, 0, 1)
+        const wide = zoom * zoom * (3 - 2 * zoom)
+        wideBeta = clamp(wideBeta + camera.beta - previousBeta, 0.35, 1.28)
+        beta = wideBeta * (1 - wide) + 0.38 * wide
+        camera.fov =
+          (portrait ? 1.13 : 1.02) * (1 - wide) +
+          2 * Math.atan(0.71 / Math.min(1, Math.max(0.28, aspect))) * wide
+        target.set(
+          p.x * (1 - wide),
+          Math.min(0.8, camera.radius * 0.23),
+          p.z * (1 - wide),
+        )
+      }
       const ux = Math.cos(camera.alpha),
         uz = Math.sin(camera.alpha)
       const distance = camera.radius * Math.sin(beta)
       // At overview height the eye is above the entire house. At lower
       // elevations lift the orbit over the hit while preserving pinch zoom.
       const safe = clearance(p.x, p.z, ux, uz, distance)
-      camera.beta = previousBeta =
+      camera.beta =
         target.y + camera.radius * Math.cos(beta) > 3
           ? beta
           : Math.min(beta, Math.max(0.01, Math.asin(safe / camera.radius)))
+      // Babylon reapplies the orbit input limit before the next frame.
+      previousBeta = Math.max(camera.lowerBetaLimit ?? 0, camera.beta)
       return
     }
     const drag = camera.alpha - lastAlpha
     offset = Math.atan2(Math.sin(offset + drag), Math.cos(offset + drag))
-    if (speed > 0.04 && Math.abs(drag) < 0.001) offset *= Math.exp(-2.6 * dt)
-    heading += (yaw - heading) * (1 - Math.exp(-12 * dt))
+    if (Math.abs(drag) >= 0.001) recenterTimer = 3.5
+    else recenterTimer = Math.max(0, recenterTimer - dt)
+    if (speed > 0.04 && recenterTimer <= 0) offset *= Math.exp(-1.1 * dt)
+    heading += (yaw - heading) * (1 - Math.exp(-4.6 * dt))
     lastAlpha = camera.alpha = -Math.PI / 2 - heading + offset
     const ux = Math.cos(camera.alpha),
       uz = Math.sin(camera.alpha)
-    const blend = 1 - Math.exp(-9 * dt)
+    const blend = 1 - Math.exp(-5.2 * dt)
     boom += (1.12 + 0.135 * Math.abs(speed) - boom) * blend
     const desired = boom * Math.sin(1.05) - 0.4
     const safe = clearance(p.x, p.z, ux, uz, desired)
@@ -367,9 +417,9 @@ export function createController(
       station.startReturn()
       speed = turn = 0
     },
-    toggleCamera() {
-      setMode(!chase)
-      return chase
+    toggleCamera(): CameraMode {
+      setMode(nextMode[mode])
+      return mode
     },
     update(seconds: number, moveX: number, moveY: number, braking: boolean) {
       dt = clamp(seconds, 0, 0.05)
@@ -380,6 +430,8 @@ export function createController(
         return motion
       }
       if (!dt) return motion
+      moveX = shapeInput(moveX)
+      moveY = shapeInput(moveY)
       if ((moveX || moveY) && (route.length || station.docked)) {
         route = []
         station.undock()
@@ -387,10 +439,10 @@ export function createController(
       }
       if (route.length) driveRoute()
       else if (!station.docked) {
-        const blend = 1 - Math.exp(-(braking ? 24 : 11) * dt)
+        const blend = 1 - Math.exp(-(braking ? 24 : 6.5) * dt)
         speed +=
           ((braking ? 0 : moveY * 1.15 * station.speedScale) - speed) * blend
-        turn += ((braking ? 0 : moveX * 3) - turn) * blend
+        turn += ((braking ? 0 : moveX * 2.2) - turn) * blend
         if (braking && Math.abs(speed) < 0.001) speed = 0
         yaw += turn * dt
         const steps = Math.max(
