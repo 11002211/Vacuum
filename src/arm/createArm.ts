@@ -49,17 +49,17 @@ export function createArm(
       0,
       0,
       [
-        [0, -0.032],
-        [0.019, -0.032],
-        [0.026, -0.027],
-        [0.026, 0.027],
-        [0.019, 0.032],
-        [0, 0.032],
+        [0, -0.018],
+        [0.0105, -0.018],
+        [0.0145, -0.015],
+        [0.0145, 0.015],
+        [0.0105, 0.018],
+        [0, 0.018],
       ],
       24,
     )
     axle.rotation.z = Math.PI / 2
-    tube('axle', m.brass, [new V(-0.034, 0, 0), new V(0.034, 0, 0)], 0.011)
+    tube('axle', m.brass, [new V(-0.02, 0, 0), new V(0.02, 0, 0)], 0.006)
     const link = pivot(i ? 'forearm' : 'upperArm', joint)
     const skin = forms(link, register)
     const casing = skin.lathe(
@@ -70,9 +70,9 @@ export function createArm(
       0,
       [
         [0, 0],
-        [0.023, 0.04],
-        [0.022, 0.42],
-        [0.018, 0.57],
+        [0.012, 0.04],
+        [0.011, 0.42],
+        [0.009, 0.57],
         [0, 0.57],
       ],
       20,
@@ -82,44 +82,44 @@ export function createArm(
       'piston',
       m.brushedMetal,
       [new V(0, 0, 0.54), new V(0, 0, 1)],
-      0.013,
+      0.0065,
     )
     skin.tube(
       'spine',
       m.darkRubber,
-      [new V(0, 0.02, 0.07), new V(0, 0.014, 0.94)],
-      0.004,
+      [new V(0, 0.011, 0.07), new V(0, 0.008, 0.94)],
+      0.0022,
     )
     return link
   })
   const wristForms = forms(roll, register)
-  wristForms.tube('wrist', m.darkRubber, [V.Zero(), new V(0, 0, 0.032)], 0.025)
+  wristForms.tube('wrist', m.darkRubber, [V.Zero(), new V(0, 0, 0.032)], 0.013)
   wristForms.tube(
     'grip rail',
     m.brushedMetal,
-    [new V(-0.048, 0, 0.02), new V(0.048, 0, 0.02)],
-    0.011,
+    [new V(-0.04, 0, 0.02), new V(0.04, 0, 0.02)],
+    0.0055,
   )
   const jaws = [-1, 1].map((sign) => {
     const jaw = pivot('jaw', roll, 0.02)
-    jaw.position.x = sign * 0.041
+    jaw.position.x = sign * 0.038
     const { tube } = forms(jaw, register)
     tube(
       'claw',
       m.brass,
       [
         V.Zero(),
-        new V(sign * 0.022, 0, 0.022),
-        new V(sign * 0.022, 0, 0.062),
-        new V(sign * 0.013, 0, 0.071),
+        new V(sign * 0.018, 0, 0.022),
+        new V(sign * 0.018, 0, 0.062),
+        new V(sign * 0.011, 0, 0.071),
       ],
-      0.007,
+      0.004,
     )
     tube(
       'pad',
       m.darkRubber,
-      [new V(sign * 0.014, 0, 0.045), new V(sign * 0.014, 0, 0.07)],
-      0.006,
+      [new V(sign * 0.012, 0, 0.045), new V(sign * 0.012, 0, 0.07)],
+      0.0035,
     )
     return jaw
   })

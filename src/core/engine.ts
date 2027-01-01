@@ -40,8 +40,8 @@ export function createEngine(canvas: HTMLCanvasElement, portal: Portal) {
   Object.assign(scene.imageProcessingConfiguration, {
     toneMappingEnabled: true,
     toneMappingType: ImageProcessingConfiguration.TONEMAPPING_ACES,
-    exposure: 1.05,
-    contrast: 1.08,
+    exposure: 1.02,
+    contrast: 1.12,
   })
   const lighting = createLighting(scene, portal)
   const { sun } = lighting

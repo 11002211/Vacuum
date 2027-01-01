@@ -42,10 +42,10 @@ export const climates = {
     '#fff0cf',
     '#cfe3ff',
     '#ffd383',
-    3.25,
-    0.42,
-    0.15,
-    0.18,
+    3.7,
+    0.25,
+    0.26,
+    0.21,
     0.18,
   ),
   'Gün Batımı': mood(
@@ -54,9 +54,9 @@ export const climates = {
     '#ff9951',
     '#b3b4de',
     '#ff8038',
-    2.55,
-    0.28,
-    1.1,
+    3.1,
+    0.19,
+    1.3,
     0.15,
     0.32,
   ),
@@ -146,7 +146,7 @@ export function createLighting(scene: Scene, portal: Portal) {
     sconce.intensity = state.lamp * 0.62
     lamp.range = 2.6 + state.lamp * 0.78
     sconce.range = 1.9 + state.lamp * 0.65
-    scene.environmentIntensity = 0.69 - 0.14 * state.rain
+    scene.environmentIntensity = 0.8 - 0.16 * state.rain
   }
   update(0)
   return {

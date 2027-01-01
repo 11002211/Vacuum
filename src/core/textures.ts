@@ -191,7 +191,7 @@ export function createMaterialLibrary(scene: Scene) {
     }
     m.albedoTexture = map('color', base)
     m.bumpTexture = map('normal', normal)
-    m.bumpTexture.level = pattern === 'marble' ? 0.15 : 0.4
+    m.bumpTexture.level = pattern === 'marble' ? 0.08 : 0.4
     m.metallicTexture = map('orm', packed)
     m.useRoughnessFromMetallicTextureAlpha = false
     m.useRoughnessFromMetallicTextureGreen = true
@@ -221,38 +221,59 @@ export function createMaterialLibrary(scene: Scene) {
   const windowGlass = surface('glass', '#ceeaff', 0.06)
   windowGlass.alpha = 0.22
   windowGlass.bumpTexture!.level = 0.01
+  function coat(
+    m: PBRMaterial,
+    intensity: number,
+    roughness: number,
+    ior = 1.5,
+  ) {
+    m.clearCoat.isEnabled = true
+    m.clearCoat.intensity = intensity
+    m.clearCoat.roughness = roughness
+    m.clearCoat.indexOfRefraction = ior
+    return m
+  }
+
   return {
     contact,
     rug: surface('kelim', '#ffe6c3', 0.95, 0, 'rug'),
     brass: surface('brass', '#e6b46d', 0.31, 0.89, 'metal'),
-    ceramic: material('stoneware', '#f8e4c4', 0.32),
+    ceramic: coat(material('stoneware', '#f8e4c4', 0.32), 0.72, 0.1),
     charcoal: material('charcoal', '#312b26', 0.7),
     leaf: material('leaf', '#506338', 0.63),
     leafLight: material('new leaf', '#8c9a53', 0.58),
     soil: material('soil', '#3c291f', 0.94),
-    display: material('TV glass', '#24303c', 0.12, 0.08),
-    tile: surface('porcelain', '#ebdfce', 0.35, 0, 'tile', 2),
-    quartz: surface('quartz', '#454140', 0.24, 0, 'quartz'),
+    display: coat(material('TV glass', '#10161d', 0.05, 0.12), 1, 0.03, 1.52),
+    tile: coat(surface('porcelain', '#ebdfce', 0.35, 0, 'tile', 2), 0.48, 0.18),
+    quartz: coat(surface('quartz', '#454140', 0.24, 0, 'quartz'), 0.68, 0.1),
     terrazzo: surface('terrazzo', '#dfd5bf', 0.45, 0, 'terrazzo', 3),
     pastel: surface('pastel', '#ffffff', 0.93, 0, 'pastel'),
     bedding: surface('linen duvet', '#f0dfcc', 0.91, 0, 'weave', 2),
     stripe: surface('candy stripe', '#94cbda', 0.88, 0, 'stripe'),
-    paleWood: surface('ash', '#f7daa4', 0.48, 0, 'wood', 2, 3),
+    paleWood: coat(
+      surface('ash', '#f7daa4', 0.48, 0, 'wood', 2, 3),
+      0.22,
+      0.32,
+    ),
     led: glow('warm LED', '#ffac52', 3.4),
-    oakParquet: surface('oak', '#daa673', 0.49, 0, 'oak', 2, 2),
+    oakParquet: coat(
+      surface('oak', '#daa673', 0.49, 0, 'oak', 2, 2),
+      0.26,
+      0.28,
+    ),
     plasterWall: surface('plaster', '#fff6e8', 0.92, 0, 'fine', 3, 2),
     skirtingWood: surface('trim', '#fff9ed', 0.45),
-    marbleTop: surface('marble', '#fffaf3', 0.2, 0, 'marble'),
+    marbleTop: coat(surface('marble', '#fffaf3', 0.2, 0, 'marble'), 0.8, 0.07),
     sofaFabric: surface('linen', '#58877f', 0.94, 0, 'weave', 2, 2),
-    walnutWood: surface('walnut', '#895234', 0.55, 0, 'wood'),
+    walnutWood: coat(surface('walnut', '#895234', 0.55, 0, 'wood'), 0.22, 0.32),
     brushedMetal: surface('steel', '#e0e3e4', 0.31, 0.92, 'metal'),
-    mattePolymer: surface('shell', '#ffffff', 0.31),
+    mattePolymer: coat(surface('shell', '#ffffff', 0.31), 0.42, 0.22),
     darkRubber: surface('rubber', '#19232b', 0.84),
     lampShadeFabric,
     windowGlass,
     bulb: glow('bulb', '#ffce80', 3),
     status: glow('status', '#ffbd61', 2),
-    sensor: material('sensor', '#08131a', 0.11, 0.55),
+    sensor: coat(material('sensor', '#08131a', 0.11, 0.55), 1, 0.04, 1.52),
     piping: material('cord', '#85afa2', 0.85),
     rust: material('terracotta', '#d86c40', 0.86),
     dispose() {
