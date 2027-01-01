@@ -10,6 +10,7 @@ import {
   houseBounds,
   roomZones,
   zones,
+  doorways,
   wallSegments,
   colliders,
   spawnPoint,
@@ -50,25 +51,41 @@ function architecture(b: Builders, root: TransformNode) {
     0.045,
   )
   rounded('inlay', m.brass, 0, -0.092, 0, w + 0.225, 0.009, d + 0.225, 0.05)
-  const floors = {
-    living: m.oakParquet,
-    bedroom: m.oakParquet,
-    kids: m.paleWood,
-    kitchen: m.tile,
-    bath: m.tile,
-    foyer: m.terrazzo,
-    spine: m.terrazzo,
+  for (const r of Object.values(zones)) {
+    const wet = r === zones.kitchen || r === zones.bath
+    const floor = CreateGround(r.name, { width: r.w, height: r.d }, scene)
+    if (!wet) {
+      // Anchor every dry floor to the same world-space parquet repeat.
+      const uv = floor.getVerticesData('uv')!
+      for (let i = 0; i < uv.length; i += 2) {
+        uv[i] = (r.minX + uv[i] * r.w - houseBounds.minX) / 6
+        uv[i + 1] = (r.minZ + uv[i + 1] * r.d - houseBounds.minZ) / 5
+      }
+      floor.setVerticesData('uv', uv)
+    }
+    place(floor, wet ? m.tile : m.oakParquet, r.x, 0, r.z, false)
   }
-  for (const key of Object.keys(zones) as (keyof typeof zones)[]) {
-    const r = zones[key]
-    place(
-      CreateGround(key, { width: r.w, height: r.d }, scene),
-      floors[key],
-      r.x,
-      0,
-      r.z,
-      false,
+  for (const d of doorways) {
+    const wet = d.room === zones.kitchen || d.room === zones.bath
+    const strip = rounded(
+      'threshold',
+      wet ? m.brass : m.walnutWood,
+      d.x,
+      0.0035,
+      d.z,
+      d.w,
+      0.007,
+      0.085,
+      0.009,
     )
+    const vertices = strip.getVerticesData('position')!
+    for (let i = 0; i < vertices.length; i += 3) {
+      if (vertices[i + 1] >= 0) vertices[i + 2] *= 0.78
+    }
+    strip.setVerticesData('position', vertices)
+    strip.createNormals(false)
+    strip.receiveShadows = true
+    strip.isPickable = false
   }
   const fabrics = {
     living: m.rug,

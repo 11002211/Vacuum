@@ -1,3 +1,4 @@
+import { createStation } from './station/createStation'
 import { createObstacles } from './arm/obstacles'
 import { createArm } from './arm/createArm'
 import { createCleaningMap } from './robot/cleaningMap'
@@ -19,7 +20,8 @@ function start() {
   const materials = createMaterialLibrary(scene)
   const room = createModernHouse(scene, materials, registerShadowCaster)
   const robot = createRobot(scene, materials, registerShadowCaster)
-  const controller = createController(canvas, robot, room)
+  const station = createStation(scene, materials, registerShadowCaster)
+  const controller = createController(canvas, robot, room, station)
   const weather = createWeather(
     scene,
     room.glass,
@@ -37,7 +39,12 @@ function start() {
   let wet = false
   const hud = createHud(app.quality, applyQuality, app.lighting.select, {
     camera: controller.toggleCamera,
-    arm: arm.trigger,
+    arm: () => {
+      if (station.state === 'Boşta') arm.trigger()
+    },
+    dock: () => {
+      if (arm.state === 'stowed') controller.dock()
+    },
     mop: () => (wet = !wet),
   })
   scene.executeWhenReady(() => {
@@ -47,14 +54,17 @@ function start() {
     const { moveX, moveY } = hud.read(fps)
     const motion = controller.update(dt, moveX, moveY, arm.braking)
     arm.update(dt)
-    robot.update(dt, motion.speed, motion.turn, wet, arm.hatch)
+    const effectiveWet = wet && !station.docked
+    station.update(dt, Math.abs(motion.speed) > 0.03, effectiveWet)
+    robot.update(dt, motion.speed, motion.turn, effectiveWet, arm.hatch)
     const { x, z } = robot.root.position
-    cleaning.update(dt, x, z, robot.root.rotation.y, wet)
+    cleaning.update(dt, x, z, robot.root.rotation.y, effectiveWet)
     hud.setStatus(
       room.getCurrentRoomName(x, z),
       cleaning.percent,
       arm.delivered,
-      arm.active,
+      arm.active && station.state === 'Boşta',
+      station,
     )
     weather.update(dt)
   })
@@ -67,6 +77,7 @@ function start() {
       arm.dispose()
       weather.dispose()
       controller.dispose()
+      station.dispose()
       robot.dispose()
       room.dispose()
       materials.dispose()

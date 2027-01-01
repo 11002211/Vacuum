@@ -1,3 +1,4 @@
+import type { Station } from '../station/createStation'
 import { climates, type Weather } from '../core/lighting'
 import { presets, type QualityPreset } from '../core/quality'
 import './style.css'
@@ -6,13 +7,13 @@ export function createHud(
   initial: QualityPreset,
   apply: (q: QualityPreset) => void,
   changeWeather: (w: Weather) => void,
-  actions: { arm(): void; mop(): boolean; camera(): boolean },
+  actions: { dock(): void; arm(): void; mop(): boolean; camera(): boolean },
 ) {
   const hud = document.createElement('div')
   hud.id = 'hud'
   hud.innerHTML = `
- <div id="progress"><button id="camera">Takip</button><span id="clean"></span><span id="count"></span></div>
- <div id="actions"><button id="arm"><svg viewBox="0 0 24 24"><path d="M4 21h9M8 21l-3-9 8-7 6 6m-4 5 1-5h6l1 5M6 12h1"/></svg>Kol</button><button id="mop" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 2Q5 11 5 15a7 7 0 0 0 14 0Q19 11 12 2ZM9 15q0 3 3 3"/></svg>Paspas</button></div>
+ <div id="progress"><button id="camera">Takip</button><span id="clean"></span><span id="count"></span><span id="battery"></span></div>
+ <div id="actions"><button id="arm"><svg viewBox="0 0 24 24"><path d="M4 21h9M8 21l-3-9 8-7 6 6m-4 5 1-5h6l1 5M6 12h1"/></svg>Kol</button><button id="mop" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 2Q5 11 5 15a7 7 0 0 0 14 0Q19 11 12 2ZM9 15q0 3 3 3"/></svg>Paspas</button><button id="dock" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 11 12 3l10 8M5 9v12h14V9M9 21v-7h6v7"/></svg>İstasyon</button></div>
  <span id="room" aria-live="polite"></span>
  <div class="bar">
  <label class="weather">
@@ -34,6 +35,8 @@ export function createHud(
   const opts = { signal: events.signal }
   const camera = hud.querySelector<HTMLButtonElement>('#camera')!
   const arm = hud.querySelector<HTMLButtonElement>('#arm')!
+  const dock = hud.querySelector<HTMLButtonElement>('#dock')!
+  const battery = hud.querySelector('#battery')!
   const mop = hud.querySelector<HTMLButtonElement>('#mop')!
   const cleaned = hud.querySelector('#clean')!,
     delivered = hud.querySelector('#count')!
@@ -61,11 +64,13 @@ export function createHud(
     KeyC: () => {
       camera.textContent = actions.camera() ? 'Takip' : 'Genel'
     },
+    KeyH: actions.dock,
     KeyE: actions.arm,
     KeyM: () => mop.setAttribute('aria-pressed', String(actions.mop())),
   }
   isolate(camera, shortcuts.KeyC)
   isolate(arm, shortcuts.KeyE)
+  isolate(dock, shortcuts.KeyH)
   isolate(mop, shortcuts.KeyM)
   const room = hud.querySelector('#room')!
   const fps = hud.querySelector('#fps')!
@@ -172,7 +177,24 @@ export function createHud(
   let last = 0
   const input = { moveX: 0, moveY: 0 }
   return {
-    setStatus(name: string, percent: number, count: number, active: boolean) {
+    setStatus(
+      name: string,
+      percent: number,
+      count: number,
+      active: boolean,
+      station: Station,
+    ) {
+      const busy = station.state !== 'Boşta'
+      const status = busy
+        ? station.state
+        : station.battery <= 10
+          ? 'Düşük pil'
+          : ''
+      const charge =
+        'Pil %' + Math.ceil(station.battery) + (status ? ' · ' + status : '')
+      if (battery.textContent !== charge) battery.textContent = charge
+      if (dock.getAttribute('aria-pressed') !== String(busy))
+        dock.setAttribute('aria-pressed', String(busy))
       const text = '%' + percent + ' Temiz',
         items = count + '/8 Eşya'
       if (cleaned.textContent !== text) cleaned.textContent = text

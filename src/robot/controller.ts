@@ -1,7 +1,14 @@
 import { ArcRotateCamera } from '@babylonjs/core/Cameras/arcRotateCamera'
 import { Vector3 } from '@babylonjs/core/Maths/math.vector'
 import type { RobotHandle } from './createRobot'
-import { cameraWallColliders, type Aabb2D } from '../houses/houseLayout'
+import type { Station } from '../station/createStation'
+import {
+  cameraWallColliders,
+  doorways,
+  dropOffZone,
+  zones,
+  type Aabb2D,
+} from '../houses/houseLayout'
 import type { createModernHouse } from '../houses/modernHouse'
 
 const clamp = (v: number, min: number, max: number) =>
@@ -90,12 +97,109 @@ function clearance(
   }
   return Math.max(0, safe)
 }
+type Point = { x: number; z: number }
+
+// A swept circle hits either a face of the expanded rectangle or a rounded corner.
+function planReturn(start: Point, r: number, boxes: Aabb2D[], bounds: Aabb2D) {
+  const margin = r - 1e-7
+  const shapes = boxes.map((b) => ({
+    horizontal: { ...b, minX: b.minX - margin, maxX: b.maxX + margin },
+    vertical: { ...b, minZ: b.minZ - margin, maxZ: b.maxZ + margin },
+    corners: [b.minX, b.maxX].flatMap((x) =>
+      [b.minZ, b.maxZ].map((z) => ({ x, z })),
+    ),
+  }))
+  function clear(a: Point, b: Point) {
+    const dx = b.x - a.x,
+      dz = b.z - a.z,
+      len2 = dx * dx + dz * dz
+    for (const shape of shapes) {
+      if (
+        segmentHit(a.x, a.z, b.x, b.z, shape.horizontal) !== Infinity ||
+        segmentHit(a.x, a.z, b.x, b.z, shape.vertical) !== Infinity
+      )
+        return false
+      for (const c of shape.corners) {
+        const x = c.x - a.x,
+          z = c.z - a.z
+        const t = len2 ? clamp((x * dx + z * dz) / len2, 0, 1) : 0
+        if ((x - t * dx) ** 2 + (z - t * dz) ** 2 < margin ** 2) return false
+      }
+    }
+    return true
+  }
+  const { x, z } = start
+  const stops: Point[] = []
+  if (!(x >= -0.05 && x <= 0.85 && z >= 1.65)) {
+    const door = doorways.find(
+      ({ room: b }) => x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ,
+    )
+    if (door)
+      stops.push(
+        { x: door.x, z: door.z + Math.sign(door.z) * 0.35 },
+        { x: door.x, z: zones.spine.z },
+      )
+    stops.push({ x: dropOffZone.x, z: zones.spine.z })
+  }
+  stops.push(dropOffZone)
+  const path: Point[] = []
+  let from = start
+  for (const goal of stops) {
+    // Use a small visibility graph only when furniture blocks a required leg.
+    if (!clear(from, goal)) {
+      const pad = r + 0.01
+      const corners = boxes
+        .flatMap((b) =>
+          [b.minX - pad, b.maxX + pad].flatMap((x) =>
+            [b.minZ - pad, b.maxZ + pad].map((z) => ({ x, z })),
+          ),
+        )
+        .filter(
+          (p) =>
+            p.x >= bounds.minX + r &&
+            p.x <= bounds.maxX - r &&
+            p.z >= bounds.minZ + r &&
+            p.z <= bounds.maxZ - r &&
+            clear(p, p),
+        )
+      const nodes = [from, goal, ...corners]
+      const distance = nodes.map(() => Infinity),
+        previous = nodes.map(() => -1)
+      distance[0] = 0
+      const visited = new Set<number>()
+      while (!visited.has(1)) {
+        let i = -1
+        for (let j = 0; j < nodes.length; j++)
+          if (!visited.has(j) && distance[j] < (i < 0 ? Infinity : distance[i]))
+            i = j
+        if (i < 0) return []
+        visited.add(i)
+        const a = nodes[i]
+        nodes.forEach((b, j) => {
+          const cost = distance[i] + Math.hypot(a.x - b.x, a.z - b.z)
+          if (cost < distance[j] && clear(a, b)) {
+            distance[j] = cost
+            previous[j] = i
+          }
+        })
+      }
+      const via: Point[] = []
+      for (let i = previous[1]; i > 0; i = previous[i]) via.push(nodes[i])
+      path.push(...via.reverse())
+    }
+    path.push(goal)
+    from = goal
+  }
+  return path
+}
 export function createController(
   canvas: HTMLCanvasElement,
   robot: RobotHandle,
   room: ReturnType<typeof createModernHouse>,
+  station: Station,
 ) {
-  const { spawnPoint, houseBounds, colliders } = room
+  const { spawnPoint, houseBounds } = room
+  const colliders = [...room.colliders, station.collider]
   const p = robot.root.position
   p.set(spawnPoint.x, 0, spawnPoint.z)
   let yaw = spawnPoint.yaw,
@@ -200,29 +304,87 @@ export function createController(
     camera.fov = (portrait ? 1.24 : 1.09) + 0.12 * (1 - back / desired)
   })
   const motion = { speed: 0, turn: 0 }
+  let route: Point[] = []
+  function driveRoute() {
+    const next = route[0]
+    const reverse = next === station.dockPose
+    const dx = next.x - p.x,
+      dz = next.z - p.z
+    const distance = Math.hypot(dx, dz)
+    speed = turn = 0
+    if (distance < 1e-7) {
+      route.shift()
+      if (reverse) station.startMaintenance()
+      else if (!route.length) station.undock()
+      return
+    }
+    const angle = (reverse ? station.dockPose.yaw : Math.atan2(dx, dz)) - yaw
+    const delta = Math.atan2(Math.sin(angle), Math.cos(angle))
+    turn = clamp(delta / dt, -3, 3)
+    yaw += turn * dt
+    if (Math.abs(delta) > 3 * dt) return
+    if (reverse) {
+      // Canonicalize the dock heading without winding the chase camera.
+      heading += station.dockPose.yaw - yaw
+      yaw = station.dockPose.yaw
+    }
+    const limit = (reverse ? 0.32 : 1.05) * station.speedScale
+    const step = Math.min(distance, dt * limit, dt * Math.sqrt(3 * distance))
+    speed = ((reverse ? -1 : 1) * step) / dt
+    p.x += (dx * step) / distance
+    p.z += (dz * step) / distance
+    resolveCircle(p, robot.radius, houseBounds, colliders)
+  }
   return {
+    dock() {
+      if (route.length) return
+      if (station.docked) {
+        station.undock()
+        route = [dropOffZone]
+      } else {
+        route = planReturn(p, robot.radius, colliders, houseBounds)
+        if (!route.length) return
+        route.push(station.dockPose)
+      }
+      station.startReturn()
+      speed = turn = 0
+    },
     toggleCamera() {
       setMode(!chase)
       return chase
     },
     update(seconds: number, moveX: number, moveY: number, braking: boolean) {
-      dt = seconds
-      const blend = 1 - Math.exp(-(braking ? 24 : 11) * dt)
-      speed += ((braking ? 0 : moveY * 1.15) - speed) * blend
-      turn += ((braking ? 0 : moveX * 3) - turn) * blend
-      if (braking && Math.abs(speed) < 0.001) speed = 0
-      yaw += turn * dt
-      robot.root.rotation.y = yaw
-      const steps = Math.max(
-        1,
-        Math.ceil(Math.abs(speed * dt) / (robot.radius * 0.2)),
-      )
-      for (let i = 0; i < steps; i++) {
-        p.x += (Math.sin(yaw) * speed * dt) / steps
-        p.z += (Math.cos(yaw) * speed * dt) / steps
-        resolveCircle(p, robot.radius, houseBounds, colliders)
+      dt = clamp(seconds, 0, 0.05)
+      if (!dt) return motion
+      if ((moveX || moveY) && (route.length || station.docked)) {
+        route = []
+        station.undock()
+        speed = turn = 0
       }
-      p.y = room.floorHeight(p.x, p.z)
+      if (route.length) driveRoute()
+      else if (!station.docked) {
+        const blend = 1 - Math.exp(-(braking ? 24 : 11) * dt)
+        speed +=
+          ((braking ? 0 : moveY * 1.15 * station.speedScale) - speed) * blend
+        turn += ((braking ? 0 : moveX * 3) - turn) * blend
+        if (braking && Math.abs(speed) < 0.001) speed = 0
+        yaw += turn * dt
+        const steps = Math.max(
+          1,
+          Math.ceil(Math.abs(speed * dt) / (robot.radius * 0.2)),
+        )
+        for (let i = 0; i < steps; i++) {
+          p.x += (Math.sin(yaw) * speed * dt) / steps
+          p.z += (Math.cos(yaw) * speed * dt) / steps
+          resolveCircle(p, robot.radius, houseBounds, colliders)
+        }
+      }
+      robot.root.rotation.y = yaw
+      const ramp =
+        Math.abs(p.x - station.dockPose.x) < 0.213
+          ? clamp((p.z - room.stationReservedSlot.minZ) / 0.12, 0, 1) * 0.012
+          : 0
+      p.y = Math.max(ramp, room.floorHeight(p.x, p.z))
       motion.speed = speed
       motion.turn = turn
       return motion
