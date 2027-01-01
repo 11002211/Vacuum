@@ -11,3 +11,9 @@ export const loftInfo = {
   name: 'Eski Taş Loft',
   subtitle: 'Tuğla duvarlı, şömineli L-tipi endüstriyel loft',
 } satisfies MapInfo
+
+export const zenInfo = {
+  id: 'zen',
+  name: 'Zen Japon Stüdyo',
+  subtitle: 'Tatami, shoji paravan ve taş bahçe avlulu açık stüdyo',
+} satisfies MapInfo
