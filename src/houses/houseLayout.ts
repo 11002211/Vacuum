@@ -168,9 +168,9 @@ export const rugs = {
   bedroom: footprint(bed.x, bed.z + 0.6, 2.82, 2.36),
   kids: footprint(3.66, -2.25, 1.85, 1.75),
 }
-const rugRects = Object.values(rugs)
+export const rugFootprints: Aabb2D[] = Object.values(rugs)
 export function floorHeight(x: number, z: number) {
-  return rugRects.some(
+  return rugFootprints.some(
     (r) => x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ,
   )
     ? 0.004
@@ -185,3 +185,28 @@ export const colliders: Aabb2D[] = [
   ...wallSegments.filter((w) => w.base === 0),
   ...Object.values(furniture),
 ]
+
+export const cameraWallColliders: Aabb2D[] = [
+  ...wallSegments.filter((w) => w.base === 0),
+  furniture.fridge,
+  furniture.wardrobe,
+  furniture.northRun,
+  furniture.eastRun,
+  // Include the brass sconce projection in its host wall.
+  rect(minX, minX + 0.18, sconcePosition.z - 0.08, sconcePosition.z + 0.08),
+]
+export const dropOffZone = {
+  x: stationReservedSlot.x,
+  z: stationReservedSlot.minZ - 0.32,
+  radius: 0.3,
+}
+export const obstacleSpawns = [
+  { id: 1, kind: 'remote', x: -2.48, z: 1.33, yaw: 0.56 },
+  { id: 2, kind: 'slipper', x: -4.66, z: 2.25, yaw: -0.7 },
+  { id: 3, kind: 'coil', x: 1.26, z: -0.17, yaw: 0.3 },
+  { id: 4, kind: 'cup', x: 4.91, z: 2.07, yaw: -0.25 },
+  { id: 5, kind: 'box', x: 2.52, z: 3.25, yaw: 0.32 },
+  { id: 6, kind: 'sock', x: -3.7, z: -1.47, yaw: -0.45 },
+  { id: 7, kind: 'cloth', x: 0.22, z: -2.65, yaw: 1.2 },
+  { id: 8, kind: 'block', x: 3.83, z: -2.12, yaw: -0.3 },
+] as const

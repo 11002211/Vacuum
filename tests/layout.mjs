@@ -8,6 +8,8 @@ import {
   getCurrentRoomName,
   furniture,
   stationReservedSlot,
+  obstacleSpawns,
+  dropOffZone,
 } from '../src/houses/houseLayout.ts'
 
 const radius = 0.175,
@@ -91,3 +93,29 @@ console.log(
   doorways.map((d) => d.w),
   'door widths',
 )
+assert.equal(new Set(obstacleSpawns.map((p) => p.id)).size, 8)
+assert.equal(obstacleSpawns.length, 8)
+assert.equal(getCurrentRoomName(dropOffZone.x, dropOffZone.z), 'Hol')
+assert.deepEqual(
+  new Set(obstacleSpawns.map((p) => getCurrentRoomName(p.x, p.z))),
+  rooms,
+)
+for (const { x, z } of [...obstacleSpawns, dropOffZone]) {
+  const margin = 0.28
+  assert(
+    x >= bounds.minX + margin &&
+      x <= bounds.maxX - margin &&
+      z >= bounds.minZ + margin &&
+      z <= bounds.maxZ - margin,
+  )
+  for (const b of colliders)
+    assert(
+      Math.hypot(
+        Math.max(0, b.minX - x, x - b.maxX),
+        Math.max(0, b.minZ - z, z - b.maxZ),
+      ) >= margin,
+      `clearance at ${x},${z}`,
+    )
+  assert(visited.has(index(z, bounds.minZ) * stride + index(x, bounds.minX)))
+}
+console.log('8 pickups and Hol drop-off reachable with >= 0.28 m clearance')
