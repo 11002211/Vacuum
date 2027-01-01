@@ -1,3 +1,4 @@
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial'
 import { Mesh } from '@babylonjs/core/Meshes/mesh'
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode'
 import type { Scene } from '@babylonjs/core/scene'
@@ -44,13 +45,13 @@ export function createStation(
     m.darkRubber,
     x,
     0.291,
-    4.158,
+    4.159,
     0.352,
     0.244,
     0.008,
     0.003,
   )
-  rounded(
+  const dustbag = rounded(
     'sealed dustbag',
     m.mattePolymer,
     x,
@@ -61,7 +62,7 @@ export function createStation(
     0.006,
     0.002,
   )
-  rounded(
+  const pull = rounded(
     'finger pull',
     m.brushedMetal,
     x,
@@ -74,6 +75,43 @@ export function createStation(
   )
   rounded('status inset', m.sensor, x, 0.114, 4.16, 0.226, 0.021, 0.008, 0.004)
   rounded('dock light', led, x, 0.114, 4.155, 0.168, 0.005, 0.004, 0.002)
+  const animated = new Set([dustbag, pull])
+  const indicators = new Set<StandardMaterial>()
+  function indicator(name: string, alpha = 1) {
+    const material = new StandardMaterial(name, scene)
+    material.disableLighting = true
+    material.alpha = alpha
+    material.disableDepthWrite = alpha < 1
+    indicators.add(material)
+    return material
+  }
+  const zEnd = z + 0.125
+  const barDepth = 0.185
+  function levelBar(tank: number, clean: boolean) {
+    const name = clean ? 'clean level' : 'waste level'
+    const material = indicator(name)
+    if (clean) material.emissiveColor.set(0.08, 0.8, 1)
+    else material.emissiveColor.set(1, 0.48, 0.09)
+    const bar = rounded(
+      name,
+      material,
+      tank,
+      0.466,
+      zEnd - barDepth / 2,
+      0.012,
+      0.004,
+      barDepth,
+      0.005,
+    )
+    animated.add(bar)
+    return (level: number) => {
+      const f = Math.max(0.04, Math.min(1, level))
+      bar.scaling.z = f
+      bar.position.z = zEnd - (barDepth * f) / 2
+    }
+  }
+  const cleanLevel = levelBar(x - 0.101, true)
+  const wasteLevel = levelBar(x + 0.101, false)
   for (const side of [-1, 1]) {
     const tank = x + side * 0.101
     rounded(
@@ -189,14 +227,56 @@ export function createStation(
       0.006,
       0.003,
     )
+  // The side rails sit outside the parked chassis, with a continuous front lip.
+  const glow = indicator('basin glow', 0.65)
+  const foam = indicator('rinse shimmer', 0.8)
+  foam.emissiveColor.set(0.63, 1.4, 1.55)
+  const rim = [
+    rounded('front glow', glow, x, 0.015, 3.935, 0.426, 0.003, 0.01, 0.005),
+  ]
+  const front = rounded(
+    'front shimmer',
+    foam,
+    x,
+    0.017,
+    3.935,
+    0.05,
+    0.002,
+    0.006,
+    0.003,
+  )
+  animated.add(front)
+  const sides = [-1, 1].map((side) => {
+    const railX = x + side * 0.208
+    rim.push(
+      rounded('side glow', glow, railX, 0.015, 4.045, 0.01, 0.003, 0.21, 0.005),
+    )
+    const glint = rounded(
+      'side shimmer',
+      foam,
+      railX,
+      0.017,
+      4.045,
+      0.006,
+      0.002,
+      0.035,
+      0.003,
+    )
+    animated.add(glint)
+    return glint
+  })
   root.computeWorldMatrix(true)
   for (const mesh of root.getChildMeshes()) {
+    if (!(mesh instanceof Mesh)) continue
     mesh.computeWorldMatrix(true)
-    mesh.freezeWorldMatrix()
+    if (!animated.has(mesh)) mesh.freezeWorldMatrix()
     mesh.isPickable = false
     if (
-      mesh instanceof Mesh &&
       mesh.material !== led &&
+      !(
+        mesh.material instanceof StandardMaterial &&
+        indicators.has(mesh.material)
+      ) &&
       mesh.material?.alpha === 1
     )
       registerShadowCaster(mesh)
@@ -209,6 +289,41 @@ export function createStation(
     initialDust = 0,
     initialWater = 0
   const docked = () => state !== 'Boşta' && state !== 'Dönüyor'
+  function updateIndicators() {
+    cleanLevel(1 - dirtyWater / 100)
+    wasteLevel(dirtyWater / 100)
+    const emptying = state === 'Boşaltılıyor'
+    const washing = state === 'Yıkanıyor'
+    const drying = state === 'Kurutuluyor'
+    const dz = emptying ? 0.0035 * Math.sin(elapsed * 16 * Math.PI) : 0
+    dustbag.position.z = 4.154 + dz
+    pull.position.z = 4.15 + dz
+    for (const strip of rim) strip.isVisible = washing || drying
+    front.isVisible = washing
+    for (const side of sides) side.isVisible = washing
+
+    const pulse = 0.5 + 0.5 * Math.sin(elapsed * 4 * Math.PI)
+    if (emptying) {
+      led.emissiveColor.set(0.5, 0.72, 1).scaleInPlace(0.65 + pulse)
+    } else if (washing) {
+      led.emissiveColor.set(0.04, 1.15, 1.35)
+      glow.emissiveColor.copyFrom(led.emissiveColor)
+      glow.alpha = 0.55 + 0.2 * pulse
+      const wave = Math.sin((elapsed - 2.2) * 3 * Math.PI)
+      front.position.x = x + 0.18 * wave
+      sides[0].position.z = 4.045 + 0.085 * wave
+      sides[1].position.z = 4.045 - 0.085 * wave
+    } else if (drying) {
+      led.emissiveColor.set(1, 0.47, 0.08).scaleInPlace(0.85 + 0.65 * pulse)
+      glow.emissiveColor.copyFrom(led.emissiveColor)
+      glow.alpha = 0.45 + 0.4 * pulse
+    } else if (state === 'Şarj') {
+      led.emissiveColor.set(0.08, 0.68, 0.8)
+    } else {
+      led.emissiveColor.set(1, state === 'Dönüyor' ? 0.55 : 0.32, 0.04)
+    }
+  }
+  updateIndicators()
   return {
     root,
     collider,
@@ -239,15 +354,18 @@ export function createStation(
     },
     startReturn() {
       state = 'Dönüyor'
+      updateIndicators()
     },
     startMaintenance() {
       initialDust = dust
       initialWater = dirtyWater
       elapsed = 0
       state = 'Boşaltılıyor'
+      updateIndicators()
     },
     undock() {
       state = 'Boşta'
+      updateIndicators()
     },
     update(seconds: number, moving: boolean, wet: boolean) {
       const dt = Math.min(0.05, Math.max(0, seconds))
@@ -273,12 +391,12 @@ export function createStation(
         if (moving) dust = Math.min(100, dust + 1.2 * dt)
         if (wet) dirtyWater = Math.min(100, dirtyWater + 1.4 * dt)
       }
-      if (docked()) led.emissiveColor.set(0.08, 0.86, 1)
-      else led.emissiveColor.set(1, state === 'Dönüyor' ? 0.55 : 0.32, 0.04)
+      updateIndicators()
     },
     dispose() {
       root.dispose()
       led.dispose()
+      for (const material of indicators) material.dispose()
     },
   }
 }

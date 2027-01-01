@@ -427,15 +427,17 @@ function foyer(b: Builders) {
       run,
       0.023,
     )
+    // Close the last nosing's rear reveal where it meets the landing.
+    const extension = i === treadCount - 1 ? 0.005 : 0
     rounded(
       'nosing',
       m.paleWood,
       stairs.x,
       y - 0.01,
-      z,
+      z + extension / 2,
       stairs.w - 0.015,
       0.02,
-      run - 0.01,
+      run - 0.01 + extension,
       0.016,
     )
     box(
@@ -449,6 +451,28 @@ function foyer(b: Builders) {
       0.13,
     )
   }
+  const landingY = rise * treadCount
+  const depth = houseBounds.maxZ - stairs.maxZ
+  box(
+    'walnut landing',
+    m.walnutWood,
+    stairs.x,
+    landingY - 0.045,
+    stairs.maxZ + depth / 2,
+    stairs.w,
+    0.09,
+    depth,
+  )
+  box(
+    'stairwell header',
+    m.charcoal,
+    stairs.x,
+    (landingY + 2.58) / 2,
+    houseBounds.maxZ - 0.009,
+    stairs.w,
+    2.58 - landingY,
+    0.018,
+  ).isPickable = false
   const slope = Math.atan2(rise, run)
   const handrail = [0, treadCount - 1].map(
     (i) =>
@@ -661,10 +685,10 @@ function bedrooms(b: Builders) {
   rounded(
     'seat',
     m.stripe,
-    chair.x,
+    chair.x - 0.035,
     0.43,
     chair.z,
-    chair.w,
+    chair.w - 0.07,
     0.075,
     chair.d,
     0.055,
