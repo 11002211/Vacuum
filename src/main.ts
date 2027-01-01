@@ -7,7 +7,7 @@ import { createArm } from './arm/createArm'
 import { createCleaningMap } from './robot/cleaningMap'
 import { createEngine } from './core/engine'
 import { createMaterialLibrary } from './core/textures'
-import { loadMap, readMapId } from './houses/registry'
+import { loadMap, readMapId, saveMapId } from './houses/registry'
 import { createRobot } from './robot/createRobot'
 import { createController } from './robot/controller'
 import { createWeather } from './core/weather'
@@ -63,7 +63,12 @@ async function start() {
     applyQuality,
     app.lighting.select,
     settings,
+    layout,
     {
+      selectMap(id) {
+        saveMapId(id)
+        location.reload()
+      },
       unlock: audio.unlock,
       setVolume: audio.setVolume,
       previewVolume: audio.previewVolume,

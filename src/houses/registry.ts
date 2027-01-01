@@ -4,7 +4,7 @@ import type { TransformNode } from '@babylonjs/core/Meshes/transformNode'
 import type { RegisterCaster } from '../core/engine'
 import type { Materials } from '../core/textures'
 import type { HouseLayout, MapInfo } from './types'
-import { modernInfo } from './catalog.ts'
+import { loftInfo, modernInfo } from './catalog.ts'
 
 export interface LoadedMap {
   layout: HouseLayout
@@ -26,6 +26,13 @@ const entries = [
     async load(): Promise<LoadedMap> {
       const { modernLayout, createModernHouse } = await import('./modernHouse')
       return { layout: modernLayout, build: createModernHouse }
+    },
+  },
+  {
+    info: loftInfo,
+    async load(): Promise<LoadedMap> {
+      const { loftLayout, createStoneLoft } = await import('./stoneLoft')
+      return { layout: loftLayout, build: createStoneLoft }
     },
   },
 ] as const
