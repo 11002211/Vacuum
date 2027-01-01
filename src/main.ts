@@ -1,6 +1,7 @@
 import { createEngine } from './core/engine'
 import { createMaterialLibrary } from './core/textures'
-import { createLivingRoom } from './houses/livingRoom'
+import { createModernHouse } from './houses/modernHouse'
+import { windowPortal } from './houses/houseLayout'
 import { createRobot } from './robot/createRobot'
 import { createController } from './robot/controller'
 import { createWeather } from './core/weather'
@@ -9,14 +10,19 @@ import { createHud } from './ui/hud'
 
 function start() {
   const canvas = document.querySelector('canvas')!
-  const app = createEngine(canvas)
+  const app = createEngine(canvas, windowPortal)
   if (!app) return
   const { scene, registerShadowCaster } = app
   const materials = createMaterialLibrary(scene)
-  const room = createLivingRoom(scene, materials, registerShadowCaster)
+  const room = createModernHouse(scene, materials, registerShadowCaster)
   const robot = createRobot(scene, materials, registerShadowCaster)
   const controller = createController(canvas, robot, room)
-  const weather = createWeather(scene, room.glass, app.lighting)
+  const weather = createWeather(
+    scene,
+    room.glass,
+    app.lighting,
+    room.windowPortal,
+  )
   const applyQuality = (q: QualityPreset) => {
     app.applyQuality(q)
     weather.apply(q)
@@ -29,6 +35,8 @@ function start() {
   app.run((dt, fps) => {
     const { moveX, moveY } = hud.read(fps)
     controller.update(dt, moveX, moveY)
+    const { x, z } = robot.root.position
+    hud.setRoom(room.getCurrentRoomName(x, z))
     weather.update(dt)
   })
   window.addEventListener(

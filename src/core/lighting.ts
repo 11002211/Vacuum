@@ -5,9 +5,9 @@ import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight'
 import { PointLight } from '@babylonjs/core/Lights/pointLight'
 import type { Scene } from '@babylonjs/core/scene'
 
-export const opening = new Vector3(-1.65, 1.51, 2.5)
-export const lampPosition = new Vector3(-2.05, 1.48, 1.45)
-export const sconcePosition = new Vector3(-2.82, 1.64, 1.08)
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
+import { Constants } from '@babylonjs/core/Engines/constants'
+import { furniture, sconcePosition, type Portal } from '../houses/houseLayout'
 
 function mood(
   dx: number,
@@ -38,14 +38,14 @@ function mood(
 export const climates = {
   Güneşli: mood(
     0.56,
-    -0.72,
+    -0.62,
     '#fff0cf',
     '#cfe3ff',
     '#ffd383',
     3.25,
-    0.74,
+    0.42,
     0.15,
-    0.52,
+    0.18,
     0.18,
   ),
   'Gün Batımı': mood(
@@ -55,9 +55,9 @@ export const climates = {
     '#b3b4de',
     '#ff8038',
     2.55,
-    0.48,
-    0.65,
-    0.45,
+    0.28,
+    1.1,
+    0.15,
     0.32,
   ),
   Bulutlu: mood(
@@ -67,9 +67,9 @@ export const climates = {
     '#c8d7e4',
     '#b6d8ff',
     0.68,
-    0.86,
+    0.5,
     0.39,
-    0.095,
+    0.045,
     0.79,
   ),
   Yağmurlu: mood(
@@ -79,8 +79,8 @@ export const climates = {
     '#96abc6',
     '#a8c9f5',
     0.24,
-    0.56,
-    0.83,
+    0.25,
+    1.3,
     0.012,
     1,
     1,
@@ -88,7 +88,7 @@ export const climates = {
 }
 export type Weather = keyof typeof climates
 
-export function createLighting(scene: Scene) {
+export function createLighting(scene: Scene, portal: Portal) {
   const sky = new HemisphericLight('daylight', Vector3.Up(), scene)
   sky.groundColor = Color3.FromHexString('#897259')
   const sun = new DirectionalLight(
@@ -96,16 +96,15 @@ export function createLighting(scene: Scene) {
     climates.Güneşli.direction.clone(),
     scene,
   )
-  sun.shadowFrustumSize = 8
-  sun.autoCalcShadowZBounds = false
-  sun.shadowMinZ = 1
-  sun.shadowMaxZ = 13
-  const lamp = new PointLight('floor lamp', lampPosition.clone(), scene)
-  const sconce = new PointLight('wall wash', sconcePosition.clone(), scene)
+  const lampPosition = new Vector3(furniture.lamp.x, 1.48, furniture.lamp.z)
+  const lamp = new PointLight('floor lamp', lampPosition, scene)
+  const sconce = new PointLight(
+    'wall wash',
+    new Vector3(sconcePosition.x, sconcePosition.y, sconcePosition.z),
+    scene,
+  )
   lamp.diffuse = Color3.FromHexString('#ffb565')
   sconce.diffuse = Color3.FromHexString('#ffbf77')
-  lamp.range = 2.55
-  sconce.range = 1.8
   lamp.radius = 0.16
   sconce.radius = 0.1
   let goal = climates.Güneşli
@@ -131,16 +130,23 @@ export function createLighting(scene: Scene) {
     Color3.LerpToRef(state.sun, goal.sun, t, state.sun)
     Color3.LerpToRef(state.sky, goal.sky, t, state.sky)
     Color3.LerpToRef(state.beam, goal.beam, t, state.beam)
-    state.direction.normalizeToRef(sun.direction)
-    sun.direction.scaleToRef(-7, sun.position)
+    // Express the climate angles in the portal's inward-facing basis.
+    const n = portal.normal,
+      d = state.direction
+    sun.direction
+      .set(-n.z * d.x - n.x * d.z, d.y, n.x * d.x - n.z * d.z)
+      .normalize()
+    sun.direction.scaleToRef(-11, sun.position)
     sun.position.y += 1
     sky.diffuse.copyFrom(state.sky)
     sky.intensity = state.fill
     sun.diffuse.copyFrom(state.sun)
     sun.intensity = state.power
     lamp.intensity = state.lamp
-    sconce.intensity = state.lamp * 0.54
-    scene.environmentIntensity = 0.62 - 0.25 * state.rain
+    sconce.intensity = state.lamp * 0.62
+    lamp.range = 2.6 + state.lamp * 0.78
+    sconce.range = 1.9 + state.lamp * 0.65
+    scene.environmentIntensity = 0.69 - 0.14 * state.rain
   }
   update(0)
   return {
@@ -153,3 +159,72 @@ export function createLighting(scene: Scene) {
   }
 }
 export type Lighting = ReturnType<typeof createLighting>
+
+// Each sheet follows the light from a different height of the aperture.
+// Opaque geometry depth-tests individual samples before additive integration.
+const shaftVertex = `
+precision highp float;
+attribute vec3 position;
+uniform mat4 viewProjection;
+uniform vec3 origin,sunDir;
+varying vec3 worldPos,source;
+void main(){
+  source=origin+vec3(position.x,position.y,-.04);
+  worldPos=source+sunDir*position.z*source.y/max(-sunDir.y,.1);
+  gl_Position=viewProjection*vec4(worldPos,1.);
+}`
+const shaftFragment = `
+precision highp float;
+varying vec3 worldPos,source;
+uniform vec3 cameraPosition,beam,sunDir,origin;
+uniform float halfWidth,sofaEdge,sofaFront;
+uniform float strength;
+void main(){
+  float across=source.x-origin.x;
+  float windowEdge=1.-smoothstep(.16*halfWidth,halfWidth,abs(across));
+  float bars=smoothstep(.012,.12,abs(abs(across)-halfWidth*.52))*smoothstep(.01,.1,abs(source.y-origin.y-.33));
+  vec3 view=normalize(cameraPosition-worldPos);
+  vec3 normal=normalize(vec3(0.,-sunDir.z,sunDir.y));
+  float fresnel=pow(1.-abs(dot(normal,view)),1.6);
+  float dist=length(worldPos-source);
+  float density=exp(-.62*dist)*smoothstep(.0,.36,worldPos.y)*smoothstep(.0,.14,dist);
+  float cushionMask=smoothstep(sofaEdge-.42,sofaEdge,worldPos.x)*smoothstep(sofaFront-.48,sofaFront,worldPos.z);
+  density*=(1.-cushionMask)*(1.-smoothstep(2.8,3.62,dist));
+  gl_FragColor=vec4(beam,strength*windowEdge*mix(.22,1.,bars)*density*(1.-.83*fresnel));
+}`
+
+export function createShaftMaterial(scene: Scene, portal: Portal) {
+  const rays = new ShaderMaterial(
+    'window shafts',
+    scene,
+    { vertexSource: shaftVertex, fragmentSource: shaftFragment },
+    {
+      attributes: ['position'],
+      uniforms: [
+        'viewProjection',
+        'origin',
+        'sunDir',
+        'cameraPosition',
+        'beam',
+        'strength',
+        'halfWidth',
+        'sofaEdge',
+        'sofaFront',
+      ],
+      needAlphaBlending: true,
+    },
+  )
+  rays.alphaMode = Constants.ALPHA_ADD
+  rays.disableDepthWrite = true
+  rays.backFaceCulling = false
+  rays.fogEnabled = false
+  const { center, width } = portal
+  rays.setVector3(
+    'origin',
+    new Vector3(center.x - width * 0.1, center.y, center.z),
+  )
+  rays.setFloat('halfWidth', width * 0.32)
+  rays.setFloat('sofaEdge', furniture.sofa.minX)
+  rays.setFloat('sofaFront', furniture.sofa.minZ)
+  return rays
+}

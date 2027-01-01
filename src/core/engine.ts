@@ -16,8 +16,9 @@ import {
 } from './quality'
 import { createEnvironment } from './environment'
 
+import { houseBounds, type Portal } from '../houses/houseLayout'
 export type RegisterCaster = (mesh: Mesh) => void
-export function createEngine(canvas: HTMLCanvasElement) {
+export function createEngine(canvas: HTMLCanvasElement, portal: Portal) {
   const message = document.querySelector('output')!
   let engine: Engine
   try {
@@ -34,7 +35,7 @@ export function createEngine(canvas: HTMLCanvasElement) {
     return
   }
   const scene = new Scene(engine)
-  scene.clearColor = new Color4(0.13, 0.18, 0.2, 1)
+  scene.clearColor = new Color4(0.034, 0.031, 0.029, 1)
   createEnvironment(scene)
   Object.assign(scene.imageProcessingConfiguration, {
     toneMappingEnabled: true,
@@ -42,11 +43,23 @@ export function createEngine(canvas: HTMLCanvasElement) {
     exposure: 1.05,
     contrast: 1.08,
   })
-  const lighting = createLighting(scene)
+  const lighting = createLighting(scene, portal)
+  const { sun } = lighting
+  const halfSpan = Math.hypot(houseBounds.w, houseBounds.d) / 2 + 0.45
+  sun.autoUpdateExtends = false
+  sun.autoCalcShadowZBounds = false
+  sun.shadowOrthoScale = 0
+  sun.orthoLeft = -halfSpan
+  sun.orthoRight = halfSpan
+  sun.orthoTop = halfSpan
+  sun.orthoBottom = -halfSpan
+  sun.shadowMinZ = 1
+  sun.shadowMaxZ = 21
   let pipeline: DefaultRenderingPipeline | undefined
   const casters = new Set<Mesh>()
   let shadows: ShadowGenerator | undefined
   const registerShadowCaster: RegisterCaster = (mesh) => {
+    if (mesh.material?.alpha !== 1) return
     casters.add(mesh)
     shadows?.addShadowCaster(mesh, true)
     mesh.onDisposeObservable.addOnce(() => {
@@ -103,8 +116,8 @@ export function createEngine(canvas: HTMLCanvasElement) {
       Math.min(preset.shadowMapSize, caps.maxRenderTextureSize),
       lighting.sun,
     )
-    shadows.bias = 0.0005
-    shadows.normalBias = 0.009
+    shadows.bias = 0.00032
+    shadows.normalBias = 0.012
     shadows.usePercentageCloserFiltering = true
     shadows.filteringQuality = preset.pcfQuality
     for (const mesh of casters) shadows.addShadowCaster(mesh, true)
