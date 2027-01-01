@@ -2,6 +2,9 @@ import type { Scene } from '@babylonjs/core/scene'
 import { Vector3 as V } from '@babylonjs/core/Maths/math.vector'
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode'
 import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder'
+import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder'
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial'
+import { ceilingFixtures } from '../core/lighting'
 import type { Materials } from '../core/textures'
 import type { RegisterCaster } from '../core/engine'
 import { createBuilders, type Builders } from './builders'
@@ -127,7 +130,8 @@ function architecture(b: Builders, root: TransformNode) {
       s.d - (vertical ? 0 : inset),
     )
     face.parent = parent
-    if (s.side === 'north' || s.side === 'interior') register(face)
+    if (s.side === 'north' || s.side === 'west' || s.side === 'interior')
+      register(face)
     if (s.base > 0) continue
     const trim = (
       y: number,
@@ -863,6 +867,69 @@ function bathroom(b: Builders) {
   )
 }
 
+function createCeiling({ scene, m, register }: Builders, root: TransformNode) {
+  const blocker = new StandardMaterial('ceiling shadow caster', scene)
+  blocker.alpha = 1
+  blocker.disableColorWrite = true
+  blocker.disableDepthWrite = true
+  blocker.disableLighting = true
+  const ceiling = CreateGround(
+    'ceiling',
+    { width: houseBounds.w, height: houseBounds.d },
+    scene,
+  )
+  ceiling.parent = root
+  ceiling.position.set(houseBounds.x, 2.6, houseBounds.z)
+  ceiling.material = blocker
+  ceiling.isPickable = false
+  ceiling.receiveShadows = false
+  register(ceiling)
+
+  const diffuser = new StandardMaterial('warm ceiling diffuser', scene)
+  diffuser.disableLighting = true
+  for (const [name, center] of ceilingFixtures) {
+    const rim = CreateCylinder(
+      name + ' trim',
+      { diameter: 0.23, height: 0.036, tessellation: 32 },
+      scene,
+    )
+    rim.parent = root
+    rim.position.copyFrom(center)
+    rim.position.y += 0.022
+    rim.material = m.brushedMetal
+    const disc = CreateCylinder(
+      name + ' diffuser',
+      { diameter: 0.196, height: 0.01, tessellation: 32 },
+      scene,
+    )
+    disc.parent = root
+    disc.position.copyFrom(center)
+    disc.material = diffuser
+  }
+  return {
+    update(lamp: number) {
+      const glow = 0.36 + lamp * 0.53
+      diffuser.emissiveColor.set(glow, glow * 0.78, glow * 0.51)
+    },
+    dispose() {
+      blocker.dispose()
+      diffuser.dispose()
+    },
+  }
+}
+
+// A disabled elevation also disappears from the sun's explicit shadow list.
+// Mask only the camera view, including the window panes attached after setup.
+function elevationVisibility(elevation: TransformNode) {
+  let visible = true
+  return (show: boolean) => {
+    if (show === visible) return
+    visible = show
+    for (const mesh of elevation.getChildMeshes())
+      mesh.layerMask = show ? 0x0fffffff : 0
+  }
+}
+
 export function createModernHouse(
   scene: Scene,
   materials: Materials,
@@ -871,6 +938,7 @@ export function createModernHouse(
   const root = new TransformNode('modern house', scene)
   const b = createBuilders(root, materials, register)
   const { north, west } = architecture(b, root)
+  const ceiling = createCeiling(b, root)
   const glass = createLivingRoom(b, north, west)
   kitchen(b)
   foyer(b)
@@ -882,10 +950,12 @@ export function createModernHouse(
     mesh.freezeWorldMatrix()
     mesh.isPickable = false
   }
+  const showNorth = elevationVisibility(north)
+  const showWest = elevationVisibility(west)
   const cutaway = scene.onBeforeRenderObservable.add(() => {
     const eye = scene.activeCamera!.position
-    north.setEnabled(eye.z < houseBounds.maxZ)
-    west.setEnabled(eye.x > houseBounds.minX)
+    showNorth(eye.z < houseBounds.maxZ)
+    showWest(eye.x > houseBounds.minX)
   })
   return {
     root,
@@ -898,9 +968,11 @@ export function createModernHouse(
     windowPortal,
     getCurrentRoomName,
     floorHeight,
+    updateFixtures: ceiling.update,
     dispose() {
       scene.onBeforeRenderObservable.remove(cutaway)
       root.dispose()
+      ceiling.dispose()
     },
   }
 }

@@ -7,7 +7,12 @@ import type { Scene } from '@babylonjs/core/scene'
 
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
 import { Constants } from '@babylonjs/core/Engines/constants'
-import { furniture, sconcePosition, type Portal } from '../houses/houseLayout'
+import {
+  furniture,
+  sconcePosition,
+  zones,
+  type Portal,
+} from '../houses/houseLayout'
 
 function mood(
   dx: number,
@@ -43,7 +48,7 @@ export const climates = {
     '#cfe3ff',
     '#ffd383',
     3.7,
-    0.25,
+    0.12,
     0.26,
     0.21,
     0.18,
@@ -55,8 +60,8 @@ export const climates = {
     '#b3b4de',
     '#ff8038',
     3.1,
-    0.19,
-    1.3,
+    0.09,
+    1.65,
     0.15,
     0.32,
   ),
@@ -67,8 +72,8 @@ export const climates = {
     '#c8d7e4',
     '#b6d8ff',
     0.68,
-    0.5,
-    0.39,
+    0.24,
+    0.92,
     0.045,
     0.79,
   ),
@@ -79,14 +84,21 @@ export const climates = {
     '#96abc6',
     '#a8c9f5',
     0.24,
-    0.25,
-    1.3,
+    0.12,
+    1.75,
     0.012,
     1,
     1,
   ),
 }
 export type Weather = keyof typeof climates
+
+// The corridor and stair foyer share the Hol label and one ceiling fixture.
+export const ceilingFixtures = new Map(
+  [zones.spine, zones.kitchen, zones.bath, zones.bedroom, zones.kids].map(
+    ({ name, x, z }) => [name, new Vector3(x, 2.56, z)] as const,
+  ),
+)
 
 export function createLighting(scene: Scene, portal: Portal) {
   const sky = new HemisphericLight('daylight', Vector3.Up(), scene)
@@ -107,6 +119,16 @@ export function createLighting(scene: Scene, portal: Portal) {
   sconce.diffuse = Color3.FromHexString('#ffbf77')
   lamp.radius = 0.16
   sconce.radius = 0.1
+  const roomLight = new PointLight(
+    'room light',
+    ceilingFixtures.get(zones.spine.name)!.clone(),
+    scene,
+  )
+  roomLight.diffuse = Color3.FromHexString('#ffd59f')
+  roomLight.range = 4.2
+  roomLight.radius = 0.14
+  roomLight.intensity = 0
+  let fixture: Vector3 | undefined
   let goal = climates.Güneşli
   const state = {
     ...goal,
@@ -146,13 +168,29 @@ export function createLighting(scene: Scene, portal: Portal) {
     sconce.intensity = state.lamp * 0.62
     lamp.range = 2.6 + state.lamp * 0.78
     sconce.range = 1.9 + state.lamp * 0.65
-    scene.environmentIntensity = 0.8 - 0.16 * state.rain
+    // Stay at the last fixture and fade out in the lamp-lit living room.
+    const blend = 1 - Math.exp(-5 * dt)
+    if (fixture)
+      Vector3.LerpToRef(roomLight.position, fixture, blend, roomLight.position)
+    const intensity = fixture ? 0.8 + state.lamp * 1.4 : 0
+    roomLight.intensity += (intensity - roomLight.intensity) * blend
+    scene.environmentIntensity = 0.42 - 0.12 * state.rain
   }
   update(0)
   return {
     sun,
     state,
     update,
+    setRoom(name: string) {
+      fixture = ceilingFixtures.get(name)
+    },
+    dispose() {
+      roomLight.dispose()
+      sconce.dispose()
+      lamp.dispose()
+      sun.dispose()
+      sky.dispose()
+    },
     select(w: Weather) {
       goal = climates[w]
     },

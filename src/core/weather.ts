@@ -118,12 +118,12 @@ function createDust(scene: Scene, lights: Lighting, portal: Portal) {
   }
   dust.direction1 = new Vector3(-0.045, 0.01, -0.055)
   dust.direction2 = new Vector3(0.045, 0.068, -0.015)
-  dust.minSize = 0.005
-  dust.maxSize = 0.015
+  dust.minSize = 0.004
+  dust.maxSize = 0.0085
   dust.minLifeTime = 1.5
   dust.maxLifeTime = 3.6
-  dust.color1 = new Color4(1, 0.84, 0.52, 0.48)
-  dust.color2 = new Color4(1, 0.94, 0.77, 0.24)
+  dust.color1 = new Color4(1, 0.84, 0.52, 0.22)
+  dust.color2 = new Color4(1, 0.94, 0.77, 0.1)
   dust.colorDead = new Color4(0.72, 0.52, 0.38, 0)
   dust.updateSpeed = 1 / 60
   dust.start()
